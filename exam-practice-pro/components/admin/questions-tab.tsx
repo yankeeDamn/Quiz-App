@@ -4,6 +4,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,CheckCircle2,ChevronDown,FileUp,FolderPlus,LoaderCircle,Plus,RefreshCw,Search,ShieldCheck} from 'lucide-react';
 import {Button} from '@/components/ui/button';
+import {NextStep} from './publishing-pipeline';
+import Link from 'next/link';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@/components/ui/dialog';
 import {admin,parseBulk,type AdminQuestion,type AdminTopic,type QuestionInput} from '@/lib/admin';
 import {Field,LETTERS,Notice,card,input} from './ui';
@@ -52,6 +54,7 @@ export function QuestionsTab({initialTopic='',onBackToMocks,mockId}:{initialTopi
 
 function TopicWorkspace({topic,current,onTopicsChanged,onBusyChange,onBackToMocks}:{topic:string;current:AdminTopic;onTopicsChanged:()=>Promise<void>;onBusyChange:(busy:boolean)=>void;onBackToMocks?:()=>void}){
  const [questions,setQuestions]=useState<AdminQuestion[]>([]),[loaded,setLoaded]=useState(false),[loadError,setLoadError]=useState('');
+ const [nextStep,setNextStep]=useState('');
  const [message,setMessage]=useState<Message|null>(null),[rowMessages,setRowMessages]=useState<Record<string,Message>>({});
  const [busy,setBusy]=useState(false),[busyId,setBusyId]=useState<string|null>(null);
  const lock=useRef(false),alive=useRef(true),request=useRef(0);
@@ -108,14 +111,14 @@ function TopicWorkspace({topic,current,onTopicsChanged,onBusyChange,onBackToMock
   try{
    const r=editing?await admin(`/questions/${editing}`,'PUT',draft):await admin(`/topics/${topic}/questions`,'POST',{questions:[draft]});
    if(!alive.current)return;
-   if(r.ok){announce({kind:'ok',text:editing?'Changes saved. Review the updated question before publishing again.':'Question added as a private draft. Review it when ready.'});setPanel(null);setEditing(null);setDraft(EMPTY);changed();await refresh();}
+   if(r.ok){setNextStep(editing?'Question updated as a draft. Review it again before assigning to a live mock.':'1 question saved to Question Bank as a draft. Review and publish it before assigning it to a mock.');announce({kind:'ok',text:editing?'Changes saved. Review the updated question before publishing again.':'Question added as a private draft. Review it when ready.'});setPanel(null);setEditing(null);setDraft(EMPTY);changed();await refresh();}
    else announce({kind:'error',text:r.message});
   }finally{finish();}
  };
  const parsed=parseBulk(bulk);
  const importBulk=async()=>{
   if(!begin())return;
-  try{const r=await admin<{added:number}>(`/topics/${topic}/questions`,'POST',{questions:parsed.rows});if(!alive.current)return;if(r.ok){announce({kind:'ok',text:`Added ${r.data.added} private draft questions. Review before publishing.`});setBulk('');await refresh();}else announce({kind:'error',text:r.message});}finally{finish();}
+  try{const r=await admin<{added:number}>(`/topics/${topic}/questions`,'POST',{questions:parsed.rows});if(!alive.current)return;if(r.ok){setNextStep(`${r.data.added} questions saved to Question Bank as drafts. Review and publish them before mapping to a mock.`);announce({kind:'ok',text:`Added ${r.data.added} private draft questions. Review before publishing.`});setBulk('');await refresh();}else announce({kind:'error',text:r.message});}finally{finish();}
  };
  const toggleTopic=async()=>{
   if(!begin())return;
@@ -126,6 +129,7 @@ function TopicWorkspace({topic,current,onTopicsChanged,onBusyChange,onBackToMock
   try{const r=await admin(`/topics/${topic}`,'PUT',topicDetails);if(r.ok){announce({kind:'ok',text:'Topic details saved.'});await onTopicsChanged();changed();}else announce({kind:'error',text:r.message});}finally{finish();}
  };
  return <div className="space-y-5">
+  {nextStep&&<NextStep message={nextStep} onDismiss={()=>setNextStep('')}><Button type="button" variant="outline" disabled={busy||!pending.length||!pending[0]?.revision} onClick={()=>openReview(pending[0])}>Review next question</Button>{onBackToMocks?<Button type="button" variant="outline" onClick={onBackToMocks}>Open Mock Builder</Button>:<Button asChild variant="outline"><Link href="/admin/mocks">Open Mock Builder</Link></Button>}</NextStep>}
   {message&&<div className="sticky top-20 z-20 rounded-xl bg-background shadow-sm"><Notice kind={message.kind}>{message.text}</Notice></div>}
   {loadError&&<Notice kind="error">{loadError}</Notice>}
   <section className={`${card} space-y-5`}>

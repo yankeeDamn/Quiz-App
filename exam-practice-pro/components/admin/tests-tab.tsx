@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import {NextStep} from './publishing-pipeline';
 import { admin, type AdminTest, type AdminTopic, type TestSection } from '@/lib/admin';
 import { Field, Notice, card, input } from '@/components/admin/ui';
 import { LiveCatalogue } from '@/components/admin/live-catalogue';
@@ -52,6 +53,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
   const [reviewId,setReviewId] = useState<string|null>(null);
   const [readinessId,setReadinessId] = useState<string|null>(null);
   const [preview, setPreview] = useState<{name:string;minutes:number;questionCount:number;questions:{id:string;question:string}[]}|null>(null);
+  const [savedMock,setSavedMock]=useState<{id:string;active:boolean}|null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -83,6 +85,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
     setBusy(false);
     if (r.ok) {
       changed();
+      setSavedMock({id:editingId||draft.id,active:draft.active});
       setMsg({ kind: 'ok', text: editingId ? 'Test saved.' : 'Draft created. Publish it when ready.' });
       setDraft(null);
       setEditingId(null);
@@ -159,6 +162,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
 
   return (
     <div className="grid gap-6">
+      {savedMock&&<NextStep message={savedMock.active?'Mock changes saved. Verify the current learner catalogue and source question readiness.':'Mock saved as draft. Review all assigned questions, then run the publication check before going live.'} onDismiss={()=>setSavedMock(null)}><Button type="button" variant="outline" onClick={()=>setChecklistId(savedMock.id)}>Run Pre-Publish Check</Button></NextStep>}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <div role="group" aria-label="Admin mock views" className="flex flex-wrap gap-2">
