@@ -43,7 +43,8 @@ function TranslatedReview({q,index}:{q:Review;index:number}) {
   </article>;
 }
 
-export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:string;draftMode?:boolean;betaMode?:boolean}) {
+type StudyContext={slug:string;taskId:string;day:number};
+export function SecureExam({testId,draftMode=false,betaMode=false,studyContext}:{testId:string;draftMode?:boolean;betaMode?:boolean;studyContext?:StudyContext}) {
  const {data:session,status} = useSession();
  const attemptStartUrl = betaMode ? '/api/v1/beta/attempt' : draftMode ? `/api/v1/admin/tests/${testId}/draft-attempt` : '/api/v1/exam-attempts/start';
  const attemptBase = useCallback((id:string) => betaMode ? `/api/v1/beta/attempts/${id}` : draftMode ? `/api/v1/admin/draft-attempts/${id}` : `/api/v1/exam-attempts/${id}`,[betaMode,draftMode]);
@@ -179,6 +180,7 @@ export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:strin
       <h2 className="text-xl font-bold">Answer review</h2>{!draftMode&&!betaMode&&<ShareTestButtons testId={testId} title={attempt.title} compact/>}
     </div>
    {!draftMode&&!betaMode&&<><SponsoredSlot slot="RESULT_SCREEN_OFFER" completed/><ContextualResourceCard topic={attempt.title} completed/><SafeAdSense completed/></>}
+   {!draftMode&&!betaMode&&studyContext&&<StudyCompletion context={studyContext} attemptId={attempt.id}/>}
    {attempt.result.review.map((q,i)=><TranslatedReview key={q.id} q={q} index={i}/> )}
  </section>;
  const questions=attempt.test.questions;
@@ -248,4 +250,11 @@ export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:strin
    <Button disabled={busy} onClick={()=>void submit()}>{busy?t('saving'):t('submit')}</Button>
    <p className="text-xs text-muted-foreground">This is a server-timed exam. Refresh recovers saved answers. {sectionMinutes!==null?'Sections advance automatically after '+sectionMinutes+' minutes and earlier sections cannot be edited.':'The original overall deadline stays the same.'} Answers and explanations appear only after submission.</p>
  </section>;
+}
+
+function StudyCompletion({context,attemptId}:{context:StudyContext;attemptId:string}){
+ const [state,setState]=useState<{ok:boolean;message:string}|null>(null),[retry,setRetry]=useState(0);
+ const {slug,taskId,day}=context;
+ useEffect(()=>{let cancelled=false;void api(`/api/v1/study-plans/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(taskId)}/complete`,{method:'PUT',body:{completed:true,attemptId}}).then(r=>{if(!cancelled)setState({ok:r.success,message:r.success?'Study plan task completed.':r.error?.message||'Could not save study progress.'});}).catch(()=>{if(!cancelled)setState({ok:false,message:'Could not save study progress.'});});return()=>{cancelled=true;};},[slug,taskId,attemptId,retry]);
+ return <section className="space-y-2 rounded-xl border p-4"><p role="status">{state?.message||'Saving study plan progress…'}</p>{state&&!state.ok&&<Button type="button" variant="outline" onClick={()=>{setState(null);setRetry(n=>n+1);}}>Retry study completion</Button>}<Button asChild variant="outline"><Link href={`/study-plans/${slug}/day/${day}`}>Return to study plan</Link></Button></section>;
 }

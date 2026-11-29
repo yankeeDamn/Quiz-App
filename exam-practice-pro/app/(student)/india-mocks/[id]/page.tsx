@@ -27,7 +27,11 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 
 function MockPage() {
   const { id } = useParams<{ id: string }>();
-  const mode = useSearchParams().get('mode') === 'practice' ? 'practice' : 'test';
+  const search=useSearchParams();
+  const mode = search.get('mode') === 'practice' ? 'practice' : 'test';
+  const studyPlan=search.get('studyPlan'),studyTask=search.get('studyTask'),studyDay=Number(search.get('studyDay'));
+  const studyContext=studyPlan&&/^[a-z0-9][a-z0-9-]{1,59}$/.test(studyPlan)&&studyTask&&/^[0-9a-f-]{36}$/i.test(studyTask)&&Number.isInteger(studyDay)&&studyDay>=1&&studyDay<=365?{slug:studyPlan,taskId:studyTask,day:studyDay}:undefined;
+  const callback=studyContext?`/india-mocks/${id}?${new URLSearchParams({studyPlan:studyContext.slug,studyTask:studyContext.taskId,studyDay:String(studyContext.day)})}`:`/india-mocks/${id}`;
   const [attempt, setAttempt] = useState(0);
   const [started, setStarted] = useState(false);
   const key = `${id}#${mode}#${attempt}`;
@@ -86,7 +90,7 @@ function MockPage() {
         <div className="flex flex-wrap gap-2">
           {load.status === 'sign-in' ? (
             <Button asChild>
-              <Link href={`/auth/signin?callbackUrl=${encodeURIComponent(`/india-mocks/${id}`)}`}>Sign in</Link>
+              <Link href={`/auth/signin?callbackUrl=${encodeURIComponent(callback)}`}>Sign in</Link>
             </Button>
           ) : (
             <Button asChild>
@@ -124,7 +128,7 @@ function MockPage() {
     );
   }
 
-  return mode === 'practice' ? <ExamEngine test={test} mode="practice" /> : <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8"><SecureExam testId={test.id} /></main>;
+  return mode === 'practice' ? <ExamEngine test={test} mode="practice" /> : <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8"><SecureExam testId={test.id} studyContext={studyContext} /></main>;
 }
 
 export default function MockTestPage() {

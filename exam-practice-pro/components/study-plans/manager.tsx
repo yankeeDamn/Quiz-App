@@ -593,26 +593,7 @@ export function StudyPlanManager() {
                   {days.map(d=><option key={asString(d.day)} value={asString(d.day)}>Day {asString(d.day)}</option>)}
                 </select>
               </label>
-              {tasks.filter(t=>!dayFilter || asString(t.day)===dayFilter).map((t) => (
-                <button
-                  className="block w-full rounded-lg border p-3 text-left text-sm"
-                  key={asString(t.id)}
-                  onClick={() =>
-                    setEdit({
-                      ...t,
-                      objectives:
-                        days.find((d) => d.day === t.day)?.objectives || "",
-                    })
-                  }
-                >
-                  Day {asString(t.day)} · {asString(t.display_order)} ·{" "}
-                  {asString(t.title)}
-                  <span className="block text-xs text-muted-foreground">
-                    {asString(t.kind)} ·{" "}
-                    {t.preview ? "Free preview" : "Full plan"}
-                  </span>
-                </button>
-              ))}
+              {days.filter(d=>!dayFilter||asString(d.day)===dayFilter).map(d=>{const dayTasks=tasks.filter(t=>t.day===d.day).sort((a,b)=>Number(a.display_order)-Number(b.display_order));return <details key={asString(d.day)} open className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Day {asString(d.day)} · {dayTasks.reduce((n,t)=>n+Number(t.minutes||0),0)} min · {dayTasks.length} tasks</summary><div className="mt-2 space-y-2">{dayTasks.map(t=><button type="button" className="block w-full rounded-lg border p-3 text-left text-sm" key={asString(t.id)} onClick={()=>setEdit({...t,objectives:d.objectives||""})}>Day {asString(t.day)} · {asString(t.display_order)} · {asString(t.title)}<span className="block text-xs text-muted-foreground">{asString(t.kind)} · {asString(t.minutes)} min · {t.required?"Required":"Optional"} · {t.preview?"Free preview":"Full plan"}</span></button>)}</div></details>;})}
             </div>
             {selected.status === "draft" && (
               <div>
@@ -626,7 +607,7 @@ export function StudyPlanManager() {
                 </div>
                 {taskSaved&&taskSaved.planId===selectedId&&<NextStep message={`Task saved to Day ${taskSaved.day}. Add a checkpoint quiz or review the learner preview.`} onDismiss={()=>setTaskSaved(null)}><Button type="button" variant="outline" onClick={()=>{setEdit({kind:"quiz",day:taskSaved.day,objectives:days.find(d=>Number(d.day)===taskSaved.day)?.objectives||""});setTaskSaved(null);}}>Add Quiz Task</Button><Button asChild variant="outline"><Link href={`/admin/study-plans/preview/${selectedId}?day=${taskSaved.day}`} target="_blank" rel="noopener noreferrer">Preview as Student</Link></Button></NextStep>}
                 <Editor
-                  taskContext={{syllabusId:asString(selected.syllabus_id),topics:data.topics,onCreated:topic=>setData(old=>old?{...old,topics:[...old.topics,topic]}:old)}}
+                  taskContext={{syllabusId:asString(selected.syllabus_id),topics:data.topics,bankTopics:data.bankTopics,onCreated:topic=>setData(old=>old?{...old,topics:[...old.topics,topic]}:old)}}
                   key={asString(edit.id) || `new-task-${asString(edit.kind)}-${asString(edit.day)}`}
                   busy={busy}
                   initial={{ ...defaults, kind: edit.kind || "reading" }}
@@ -891,7 +872,7 @@ function Editor({
   initial: Row;
   busy: boolean;
   onSave: (value: Row) => Promise<unknown>;
-  taskContext?: {syllabusId:string;topics:Row[];onCreated:(topic:Row)=>void};
+  taskContext?: {syllabusId:string;topics:Row[];bankTopics:Row[];onCreated:(topic:Row)=>void};
 }) {
   const [value, setValue] = useState<Row>(() =>
     Object.fromEntries(
@@ -925,7 +906,7 @@ function Editor({
         });
       }}
     >
-      {fields.map((f) => (
+      {fields.filter(f=>!taskContext||f.key!=="mock_id"||["quiz","mock"].includes(asString(value.kind))||!!value.mock_id).map((f) => (
         <div key={f.key} className="space-y-1"><label className="block text-sm font-medium">
           {f.kind === "check" ? (
             <span className="flex items-center gap-2">
@@ -989,6 +970,7 @@ function Editor({
         {taskContext&&f.key==="topic_id"&&<><Button type="button" variant="outline" size="sm" onClick={()=>setQuick(true)}>+ Quick-Add Syllabus Topic</Button>{!f.options?.length&&<p className="text-xs text-muted-foreground">No syllabus nodes yet. Create a stage first, then its subject, chapter and topic.</p>}</>}
         </div>
       ))}
+      {taskContext&&value.kind==="quiz"&&!value.mock_id&&<div className="space-y-2 rounded-lg border p-3"><h4 className="text-sm font-semibold">Generate topic drill</h4><p className="text-xs text-muted-foreground">Select the syllabus topic above and its corresponding bank topic. The server selects eligible published questions at save time and stores stable question links. Existing linked IDs are replaced only when a bank topic is selected.</p><label className="block text-sm">Question-bank topic<select className={input} value={asString(value.drill_bank_topic)} onChange={e=>{change("drill_bank_topic",e.target.value);if(e.target.value&&!value.drill_count)change("drill_count",25);}}><option value="">Use existing question links instead</option>{taskContext.bankTopics.map(t=><option key={asString(t.id)} value={asString(t.id)}>{asString(t.name)}</option>)}</select></label>{!!value.drill_bank_topic&&<label className="block text-sm">Question count<input className={input} type="number" min={1} max={200} required value={asString(value.drill_count)} onChange={e=>change("drill_count",Number(e.target.value))}/></label>}</div>}
       {quick&&taskContext&&<QuickTopic context={taskContext} onClose={()=>setQuick(false)} onSaved={topic=>{taskContext.onCreated(topic);change("topic_id",topic.id);setQuick(false);}}/>}
       <Button type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save"}
