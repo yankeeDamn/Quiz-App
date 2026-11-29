@@ -28,7 +28,7 @@ export function StudyPage({
   const { data: session, status } = useSession();
   return (
     <>
-      <Header />
+      {!previewId && <Header />}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:py-12">
         <StudyContent
           key={`${session?.user?.email || status}:${slug}:${day}:${previewId}`}
@@ -37,7 +37,7 @@ export function StudyPage({
           previewId={previewId}
         />
       </main>
-      <Footer />
+      {!previewId && <Footer />}
     </>
   );
 }
