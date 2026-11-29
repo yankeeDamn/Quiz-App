@@ -8,6 +8,9 @@ import { ArrowUpRight, BookOpen, CreditCard, FileQuestion, GraduationCap, Layout
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { admin, type Call } from '@/lib/admin';
+import { clearTokenCache } from '@/lib/api';
+
+function leaveWorkspace(){clearTokenCache();void signOut({callbackUrl:'/'});}
 
 const items = [
   { href:'/admin', section:'overview', label:'Overview & Launch Checklist', icon:LayoutDashboard },
@@ -60,7 +63,7 @@ function Workspace({children,account}:{children:ReactNode;account:string}) {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" asChild><Link href="/" target="_blank" rel="noopener noreferrer">Preview Student View <ArrowUpRight/></Link></Button>
           <Button variant="outline" size="sm" aria-expanded={guide} aria-controls="admin-workflow-guide" onClick={()=>setGuide(v=>!v)}>Workflow Guide</Button>
-          <Button variant="ghost" size="sm" onClick={()=>void signOut({redirectTo:'/'})}>Sign out</Button>
+          <Button variant="ghost" size="sm" onClick={leaveWorkspace}>Sign out</Button>
         </div>
       </header>
       {guide&&<section id="admin-workflow-guide" aria-label="Workflow Guide" className="mx-4 mt-4 rounded-xl border bg-card p-4 text-sm sm:mx-6"><p className="font-semibold">Content publishing workflow</p><p className="mt-2 text-muted-foreground">Review questions, configure mock sections, verify catalogue readiness, then attach eligible practice to a study plan. Publication requires the existing review and access checks.</p><Button variant="link" asChild><Link href="/admin">Open workspace overview</Link></Button></section>}
@@ -72,25 +75,32 @@ function Workspace({children,account}:{children:ReactNode;account:string}) {
   </div>;
 }
 
-// Authorization remains account-scoped and fail-closed; every API still checks its own RBAC.
+// Unmount the authorization check on logout or identity change so an old approval can never be reused.
 export function AdminStudioShell({children}:{children:ReactNode}) {
   const {data:session,status}=useSession(), account=session?.user?.email;
-  const pathname=usePathname();
-  const [check,setCheck]=useState<{account:string;result:Call<unknown>}|null>(null),[retry,setRetry]=useState(0);
+  if(status==='authenticated'&&account)return <AccountGate key={account} account={account}>{children}</AccountGate>;
+  return <GateNotice state={status==='loading'?'loading':'signin'}/>;
+}
+
+function AccountGate({account,children}:{account:string;children:ReactNode}) {
+  const [check,setCheck]=useState<Call<unknown>|null>(null),[retry,setRetry]=useState(0);
   useEffect(()=>{
-    if(status!=='authenticated'||!account)return;
     let cancelled=false;
-    void admin('/me').then(result=>{if(!cancelled)setCheck({account,result});});
+    void admin('/me').then(result=>{if(!cancelled)setCheck(result);});
     return ()=>{cancelled=true;};
-  },[status,account,retry]);
-  if(status==='authenticated'&&account&&check?.account===account&&check.result.ok)return <Workspace account={account}>{children}</Workspace>;
-  const result=check?.account===account?check?.result:undefined;
-  const signin=status==='unauthenticated'||(status==='authenticated'&&!account)||(result&&!result.ok&&result.status===401);
-  const error=status==='authenticated'&&!!account&&result&&!result.ok&&!signin?result:undefined;
+  },[account,retry]);
+  if(check?.ok)return <Workspace account={account}>{children}</Workspace>;
+  if(!check)return <GateNotice state="loading"/>;
+  if(check.status===401)return <GateNotice state="signin"/>;
+  return <GateNotice state="error" account={account} message={check.status===403&&/not an admin/i.test(check.message)?'This account does not have admin access.':check.message} onRetry={()=>{setCheck(null);setRetry(v=>v+1);}}/>;
+}
+
+function GateNotice({state,account,message,onRetry}:{state:'loading'|'signin'|'error';account?:string;message?:string;onRetry?:()=>void}) {
+  const pathname=usePathname();
   return <main className="mx-auto w-full max-w-xl flex-1 px-4 py-16 sm:py-24"><div className="rounded-3xl border bg-card p-8 shadow-sm">
     <ShieldCheck className="mb-5 h-10 w-10 text-accent-ink" aria-hidden="true"/>
     <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">ExamPro workspace</p>
-    <h1 className="mt-2 text-2xl font-bold">{error?'Workspace unavailable':'Owner administration'}</h1>
-    {signin?<><p className="mt-4 text-sm text-muted-foreground">Sign in with your authorized Google or GitHub account to manage ExamPro.</p><Button className="mt-6" asChild><Link href={`/auth/signin?callbackUrl=${encodeURIComponent(pathname)}`}>Sign in to workspace</Link></Button></>:error?<div role="alert" className="mt-5 space-y-3 text-sm"><p>{error.status===403&&/not an admin/i.test(error.message)?'This account does not have admin access.':error.message}</p><p className="break-words text-muted-foreground">Signed in as {account}</p><Button variant="outline" onClick={()=>{setCheck(null);setRetry(v=>v+1);}}>Try again</Button><Button variant="ghost" onClick={()=>void signOut({redirectTo:'/'})}>Sign out</Button></div>:<p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground" role="status"><LoaderCircle className="h-4 w-4 animate-spin"/> Checking your account…</p>}
+    <h1 className="mt-2 text-2xl font-bold">{state==='error'?'Workspace unavailable':'Owner administration'}</h1>
+    {state==='signin'?<><p className="mt-4 text-sm text-muted-foreground">Sign in with your authorized Google or GitHub account to manage ExamPro.</p><Button className="mt-6" asChild><Link href={`/auth/signin?callbackUrl=${encodeURIComponent(pathname)}`}>Sign in to workspace</Link></Button></>:state==='error'?<div role="alert" className="mt-5 space-y-3 text-sm"><p>{message}</p><p className="break-words text-muted-foreground">Signed in as {account}</p><Button variant="outline" onClick={onRetry}>Try again</Button><Button variant="ghost" onClick={leaveWorkspace}>Sign out</Button></div>:<p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground" role="status"><LoaderCircle className="h-4 w-4 animate-spin"/> Checking your account…</p>}
   </div></main>;
 }
