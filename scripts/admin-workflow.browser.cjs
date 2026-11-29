@@ -38,6 +38,7 @@ async function intercept(route){
   if(p==='/admin/monetization/ads/synthetic-ad/verify-payment'){const body=request.postDataJSON();assert.equal(body.orderId,'synthetic-merchant-order');assert.equal(body.purpose,'booking');adPayments=[{id:'verified-payment',ad_id:sponsor.id,purpose:'booking',mode:'sandbox',consumed_at:null}];return reply({success:true,data:adPayments[0]});}
   if(p==='/admin/monetization/ads/synthetic-ad'){const body=request.postDataJSON();assert.equal(body.action,'approve');assert.equal(body.paymentId,'verified-payment');assert.equal(body.paymentVerified,undefined);sponsor.status='active';sponsor.expiresAt='2099-01-01';adPayments[0].consumed_at='2026-11-12';return reply({success:true,data:sponsor});}
   if(p==='/admin/me'){adminChecks++;return sessionEmail==='owner@example.test'?reply({success:true,data:{via:'account',email:sessionEmail}}):reply({success:false,error:{message:'Not an admin'}},403);}
+  if(p==='/government-jobs')return reply({success:true,data:{jobs:[],portals:[],sources:[{id:'synthetic-feed',name:'Synthetic jobs feed',url:'https://example.test',status:'ok',checkedAt:'2026-11-02T00:00:00Z'}],updatedAt:'2026-11-02T00:00:00Z',disclaimer:'Synthetic fixture only'}});
   if(p==='/admin/command-center')return reply({success:true,data:{questions:{total:13,active:12,topics:2},publication:{published:0,drafts:1},catalogue:{total:1,free:1,pro:0},attempts:{submitted:0,accuracy:null},plans:{active:0,manualGrants:0},checkedAt:'2026-11-02T00:00:00Z'}});
   if(p==='/admin/tests')return reply({success:true,data:{tests:mockRows}});
   if(p==='/admin/tests/publication-candidates')return reply({success:true,data:{candidates:[{id:'bank1',name:fixtureMock.name,ready:false,blocker:'Questions need review.'}]}});
@@ -89,6 +90,8 @@ async function intercept(route){
   await page.goto(origin+'/admin');
   assert.equal(await page.getByRole('link',{name:'Chat on WhatsApp',exact:true}).count(),0,'floating support must not obscure admin actions');
   await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  await page.getByText('Synthetic jobs feed',{exact:true}).waitFor();
+  assert.deepEqual(browserErrors,[],'Overview must render without a client crash');
   const navigation=page.getByRole('navigation',{name:'Admin sections',exact:true});
   await navigation.getByRole('link',{name:'Mock Tests & Exam Builder',exact:true}).click();
   await page.waitForURL('**/admin/mocks');

@@ -36,8 +36,8 @@ export function AdminOverview({ onNavigate }: { onNavigate: (section: AdminSecti
     })();
     void api<GovernmentJobsResponse>('/api/v1/government-jobs', { public: true }).then((result) => {
       if (cancelled) return;
-      if (result.success && result.data) { setFeed(result.data); setFeedError(''); }
-      else setFeedError(jobsErrorMessage(result.error));
+      if (result.success && result.data && Array.isArray(result.data.sources)) { setFeed(result.data); setFeedError(''); }
+      else { setFeed(null); setFeedError(result.success ? 'The jobs feed returned an unexpected response. Please try again.' : jobsErrorMessage(result.error)); }
     });
     return () => { cancelled = true; };
   }, [attempt]);
