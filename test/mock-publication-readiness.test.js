@@ -57,6 +57,10 @@ test('public mocks require active topics, complete positions, and official patte
  assert.equal(r.ok,false);assert.match(r.error,/do not exist/i);
  
  topics=allTopics();
+ questions=allQuestions().map((q,i)=>i===0?{...q,reserved_by:['another-pro-draft']}:q);
+ r=await content.publicationReadiness(definition());assert.equal(r.ok,false);assert.match(r.error,/reserved/);
+ questions=allQuestions().map((q,i)=>i===0?{...q,reserved_by:[definition().id]}:q);
+ assert.equal((await content.publicationReadiness(definition())).ok,true);
  questions=allQuestions().filter(x=>!(x.topic_id===ids[3]&&x.position===24));
  r=await content.publicationReadiness(definition());
  assert.equal(r.ok,false);assert.match(r.error,/99 of 100/i);

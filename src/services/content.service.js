@@ -282,7 +282,8 @@ class ContentService {
     const topicIds = [...new Set(parts.map(p => p.topic))];
     const [topics, questions] = await Promise.all([
       db.query('SELECT id, name, category, active FROM mock_topics WHERE id = ANY($1::text[])', [topicIds]),
-      db.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier
+      db.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier,
+           ARRAY(SELECT m.id FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') p WHERE m.tier IN ('premium','pro') AND p->>'topic'=mock_questions.topic_id AND mock_questions.position >= (p->>'from')::int AND mock_questions.position < (p->>'to')::int) AS reserved_by
          FROM mock_questions WHERE topic_id = ANY($1::text[]) AND active ORDER BY topic_id, position`, [topicIds]),
     ]);
     if (topics.rows.length !== topicIds.length) {
@@ -296,6 +297,8 @@ class ContentService {
       return fail('Publication blocked: every question must be reviewed and published first.');
     if(definition.tier==='free' && referenced.some(q=>q.access_tier!=='free'))
       return fail('Publication blocked: a free test cannot include Pro-only questions.');
+    if(definition.tier==='free' && referenced.some(q=>(q.reserved_by||[]).some(id=>id!==definition.id)))
+      return fail('Publication blocked: a free test includes questions reserved by another Pro definition. Choose different ranges.');
     const byTopic = new Map(topics.rows.map(t => [t.id, {...t, questions: []}]));
     for (const q of questions.rows) {
       byTopic.get(q.topic_id)?.questions.push({

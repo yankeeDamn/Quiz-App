@@ -328,10 +328,21 @@ function createService(db = database, books = require("./ebooks.service")) {
         c,
       );
       const t = await one(
-        "SELECT day FROM study_tasks WHERE id=$1 AND plan_id=$2",
+        "SELECT day,mock_id,kind FROM study_tasks WHERE id=$1 AND plan_id=$2",
         [taskId, p.id],
         c,
       );
+      if(input.completed&&input.attemptId!==undefined){
+        if(!t.mock_id)throw v.fail('This task has no assigned mock',409);
+        await one(`SELECT a.id FROM exam_attempts_v2 a JOIN study_enrollments e ON e.user_id=a.user_id AND e.plan_id=$4 WHERE a.id=$1 AND a.user_id=$2 AND a.test_id=$3 AND a.submitted_at IS NOT NULL AND a.submitted_at>=e.enrolled_at AND a.result IS NOT NULL AND (a.snapshot->>'adminDraft') IS DISTINCT FROM 'true'`,[v.id(input.attemptId),uid,t.mock_id,p.id],c);
+      }
+      if(input.completed&&input.answers!==undefined){
+        if(t.kind!=='quiz'||t.mock_id||!input.answers||typeof input.answers!=='object'||Array.isArray(input.answers))throw v.fail('Invalid topic drill submission');
+        const paid=await pro(user,c);
+        const qs=await rows(`SELECT q.id FROM study_task_questions l JOIN mock_questions q ON q.id=l.question_id WHERE l.task_id=$1 AND q.active AND q.review_status='published' AND ($2 OR q.access_tier='free')`,[taskId,paid],c);
+        const total=await one('SELECT count(*)::int AS count FROM study_task_questions WHERE task_id=$1',[taskId],c);
+        if(!qs.length||qs.length!==total.count||Object.keys(input.answers).length!==qs.length||qs.some(q=>!Object.hasOwn(input.answers,q.id)||!Number.isInteger(input.answers[q.id])||input.answers[q.id]<0||input.answers[q.id]>3))throw v.fail('Answer every available linked question before submitting',409);
+      }
       if (input.completed)
         await c.query(
           "INSERT INTO study_completions(user_id,plan_id,task_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
@@ -632,7 +643,15 @@ function createService(db = database, books = require("./ebooks.service")) {
       const task = tid
         ? await update("study_tasks", tid, d, c)
         : await insert("study_tasks", { ...d, plan_id: pid }, c);
-      const qids = raw.question_ids ?? [];
+      let qids = raw.question_ids ?? [];
+      if(raw.drill_bank_topic){
+        if(d.kind!=="quiz"||d.mock_id||!d.topic_id)throw v.fail("A topic drill needs a syllabus topic, quiz task, and no linked mock");
+        const count=v.integer(raw.drill_count,"Question count",1,200), bank=v.slug(raw.drill_bank_topic);
+        const free=d.preview||p.access_policy==='free';
+        const candidates=await rows(`SELECT q.id FROM mock_questions q JOIN mock_topics mt ON mt.id=q.topic_id WHERE q.topic_id=$1 AND mt.active AND q.active AND q.review_status='published' AND q.reviewed_at IS NOT NULL AND (NOT $2 OR (q.access_tier='free' AND NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))) ORDER BY q.position LIMIT $3`,[bank,free,count],c);
+        if(candidates.length!==count)throw v.fail(`${candidates.length} of ${count} eligible questions available. Choose fewer questions or review the bank topic.`,409);
+        qids=candidates.map(q=>q.id);
+      }
       if (!Array.isArray(qids) || qids.length > 200)
         throw v.fail("Maximum 200 linked questions");
       await c.query("DELETE FROM study_task_questions WHERE task_id=$1", [
@@ -734,7 +753,7 @@ function createService(db = database, books = require("./ebooks.service")) {
         const m = mockMap.get(t.mock_id);
         if (!validMocks.get(t.mock_id)) add("mocks", "Linked mock " + (m?.name || t.mock_id) + " is not available in the published catalogue. Review it in the existing mock editor or replace the link.", t);
         if (m && free && m.tier !== "free") add("mocks", "Free tasks cannot link premium mocks.", t);
-      } else if (["mock","quiz"].includes(t.kind)) add("mocks", "Quiz/mock task requires an existing mock.", t);
+      } else if (t.kind==="mock"||(t.kind==="quiz"&&!(byTask.get(t.id)||[]).length)) add("mocks", "Mock tasks need an existing mock; quiz tasks need a mock or linked practice questions.", t);
       const qs = byTask.get(t.id) || [];
       if (t.kind === "pyq" && !qs.length) add("questions", "PYQ task requires linked questions.", t);
       if (qs.some(q => !q.active || q.review_status !== "published")) add("questions", "Linked questions must be published and active.", t);
