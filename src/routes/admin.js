@@ -375,6 +375,10 @@ router.get('/cashfree/sandbox-audit',requireHumanReviewer,wrap(async(req,res)=>{
 
 router.get('/tests', wrap(async (_req, res) => ok(res, { tests: await content.listTests() })));
 
+router.post('/tests/:id/assign-questions',requireHumanReviewer,wrap(async(req,res)=>{
+  const result=await content.assignQuestionsToDraft(req.params.id,req.body?.sectionIndex,req.body?.questionIds);
+  return result.ok?ok(res,result.value):bad(res,result.error,409);
+}));
 router.post('/tests/:id/publish-reviewed-questions',requireHumanReviewer,wrap(async(req,res)=>{
   const definition=(await content.listTests()).find(t=>t.id===req.params.id);
   if(!definition)return bad(res,'Mock not found',404);

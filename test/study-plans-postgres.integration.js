@@ -358,6 +358,19 @@ test("Study Plans lifecycle, API authorization and existing content integration"
         "UPDATE mock_questions SET review_status='published',access_tier='free' WHERE id=$1",
         [question.id],
       );
+      await db.query("UPDATE mock_questions SET reviewed_at=now() WHERE id=$1",[question.id]);
+      assert.equal((await call("/admin/study-plans/question-tags","free","POST",{topicId:topic.id,questionIds:[question.id]})).status,403);
+      const tagged=await admin("/question-tags",{topicId:topic.id,questionIds:[question.id]});
+      assert.equal(tagged.tagged,1);
+      const repeated=await admin("/question-tags",{topicId:topic.id,questionIds:[question.id]});
+      assert.equal(repeated.alreadyTagged,1);
+      const tags=await admin("/question-tags/"+topic.id,undefined,"GET");
+      assert.deepEqual(tags.questions,[{question_id:question.id}]);
+      const drillPlan=await admin("/plans",{slug:"study-drill-fixture",exam_id:"ssc-cgl",syllabus_id:sy.id,title:"Private drill fixture",duration:1,daily_minutes:10});
+      const drill=await admin(`/plans/${drillPlan.id}/tasks`,{day:1,title:"Tagged drill",kind:"quiz",minutes:5,topic_id:topic.id,preview:true,drill_bank_topic:"__syllabus__",drill_count:1});
+      const drillDetail=await admin("/plans/"+drillPlan.id,undefined,"GET");
+      assert.deepEqual(drillDetail.tasks.find(t=>t.id===drill.id).question_ids,[question.id]);
+      assert.equal((await call(`/admin/study-plans/plans/${drillPlan.id}/tasks`,"owner","POST",{day:1,title:"Too many",kind:"quiz",minutes:5,topic_id:topic.id,drill_bank_topic:"__syllabus__",drill_count:2})).status,409);
       preview = await admin(`/plans/${plan.id}/tasks`, {
         day: 1,
         title: "Free fixture task",

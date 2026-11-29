@@ -646,9 +646,9 @@ function createService(db = database, books = require("./ebooks.service")) {
       let qids = raw.question_ids ?? [];
       if(raw.drill_bank_topic){
         if(d.kind!=="quiz"||d.mock_id||!d.topic_id)throw v.fail("A topic drill needs a syllabus topic, quiz task, and no linked mock");
-        const count=v.integer(raw.drill_count,"Question count",1,200), bank=v.slug(raw.drill_bank_topic);
+        const count=v.integer(raw.drill_count,"Question count",1,200), tagged=raw.drill_bank_topic==="__syllabus__", bank=tagged?d.topic_id:v.slug(raw.drill_bank_topic);
         const free=d.preview||p.access_policy==='free';
-        const candidates=await rows(`SELECT q.id FROM mock_questions q JOIN mock_topics mt ON mt.id=q.topic_id WHERE q.topic_id=$1 AND mt.active AND q.active AND q.review_status='published' AND q.reviewed_at IS NOT NULL AND (NOT $2 OR (q.access_tier='free' AND NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))) ORDER BY q.position LIMIT $3`,[bank,free,count],c);
+        const candidates=await rows(`SELECT q.id FROM mock_questions q JOIN mock_topics mt ON mt.id=q.topic_id WHERE ${tagged?'EXISTS(SELECT 1 FROM study_question_topics st WHERE st.question_id=q.id AND st.topic_id=$1::uuid)':'q.topic_id=$1'} AND mt.active AND q.active AND q.review_status='published' AND q.reviewed_at IS NOT NULL AND (NOT $2 OR (q.access_tier='free' AND NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))) ORDER BY q.topic_id,q.position LIMIT $3`,[bank,free,count],c);
         if(candidates.length!==count)throw v.fail(`${candidates.length} of ${count} eligible questions available. Choose fewer questions or review the bank topic.`,409);
         qids=candidates.map(q=>q.id);
       }
@@ -872,6 +872,22 @@ function createService(db = database, books = require("./ebooks.service")) {
       return n;
     });
   }
+  async function questionTags(user, topicId) {
+    admin(user);
+    return rows("SELECT question_id FROM study_question_topics WHERE topic_id=$1 ORDER BY question_id",[v.id(topicId)]);
+  }
+  async function tagQuestions(user, input) {
+    const actor=admin(user), topicId=v.id(input?.topicId);
+    if(!Array.isArray(input?.questionIds)||!input.questionIds.length||input.questionIds.length>200)throw v.fail("Choose 1–200 questions");
+    const ids=[...new Set(input.questionIds.map(v.id))];
+    return tx(async c=>{
+      await one("SELECT id FROM study_topics WHERE id=$1 AND status<>'archived'",[topicId],c);
+      const found=await rows("SELECT id FROM mock_questions WHERE id=ANY($1::uuid[])",[ids],c);
+      if(found.length!==ids.length)throw v.fail("A selected question no longer exists",409);
+      const result=await c.query("INSERT INTO study_question_topics(question_id,topic_id,tagged_by) SELECT unnest($1::uuid[]),$2,$3 ON CONFLICT DO NOTHING",[ids,topicId,actor]);
+      return {tagged:result.rowCount,alreadyTagged:ids.length-result.rowCount};
+    });
+  }
   async function questionSearch(user, topicId) {
     admin(user);
     return rows(
@@ -928,6 +944,8 @@ function createService(db = database, books = require("./ebooks.service")) {
     archive,
     clone,
     questionSearch,
+    questionTags,
+    tagQuestions,
     pyqLink,
   };
 }

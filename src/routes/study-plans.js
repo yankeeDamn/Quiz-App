@@ -232,6 +232,8 @@ function createRouters(s = service, identity = authenticateNextAuth) {
         ok(res, await s[action](req.user, req.params.id, req.body)),
       ),
     );
+  adminRouter.get("/question-tags/:topic",wrap(async(req,res)=>ok(res,{questions:await s.questionTags(req.user,req.params.topic)})));
+  adminRouter.post("/question-tags",wrap(async(req,res)=>ok(res,await s.tagQuestions(req.user,req.body))));
   adminRouter.get(
     "/questions/:topic",
     wrap(async (req, res) =>
