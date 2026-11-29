@@ -892,6 +892,7 @@ function Editor({
         e.preventDefault();
         void onSave({
           ...value,
+          ...(taskContext&&(value.kind!=="quiz"||value.mock_id)?{drill_bank_topic:"",drill_count:null}:{}),
           ...Object.fromEntries(
             fields
               .filter((f) => f.kind === "list")
@@ -970,7 +971,7 @@ function Editor({
         {taskContext&&f.key==="topic_id"&&<><Button type="button" variant="outline" size="sm" onClick={()=>setQuick(true)}>+ Quick-Add Syllabus Topic</Button>{!f.options?.length&&<p className="text-xs text-muted-foreground">No syllabus nodes yet. Create a stage first, then its subject, chapter and topic.</p>}</>}
         </div>
       ))}
-      {taskContext&&value.kind==="quiz"&&!value.mock_id&&<div className="space-y-2 rounded-lg border p-3"><h4 className="text-sm font-semibold">Generate topic drill</h4><p className="text-xs text-muted-foreground">Select the syllabus topic above and its corresponding bank topic. The server selects eligible published questions at save time and stores stable question links. Existing linked IDs are replaced only when a bank topic is selected.</p><label className="block text-sm">Question-bank topic<select className={input} value={asString(value.drill_bank_topic)} onChange={e=>{change("drill_bank_topic",e.target.value);if(e.target.value&&!value.drill_count)change("drill_count",25);}}><option value="">Use existing question links instead</option>{taskContext.bankTopics.map(t=><option key={asString(t.id)} value={asString(t.id)}>{asString(t.name)}</option>)}</select></label>{!!value.drill_bank_topic&&<label className="block text-sm">Question count<input className={input} type="number" min={1} max={200} required value={asString(value.drill_count)} onChange={e=>change("drill_count",Number(e.target.value))}/></label>}</div>}
+      {taskContext&&value.kind==="quiz"&&!value.mock_id&&<div className="space-y-2 rounded-lg border p-3"><h4 className="text-sm font-semibold">Generate topic drill</h4><p className="text-xs text-muted-foreground">Select the syllabus topic above, then use its tagged questions or choose a corresponding bank topic. The server selects eligible published questions at save time and stores stable question links. Existing linked IDs are replaced only when a bank topic is selected.</p><label className="block text-sm">Question-bank topic<select className={input} value={asString(value.drill_bank_topic)} onChange={e=>{change("drill_bank_topic",e.target.value);if(e.target.value&&!value.drill_count)change("drill_count",25);}}><option value="">Use existing question links instead</option><option value="__syllabus__">Questions tagged to selected syllabus topic</option>{taskContext.bankTopics.map(t=><option key={asString(t.id)} value={asString(t.id)}>{asString(t.name)}</option>)}</select></label>{!!value.drill_bank_topic&&<label className="block text-sm">Question count<input className={input} type="number" min={1} max={200} required value={asString(value.drill_count)} onChange={e=>change("drill_count",Number(e.target.value))}/></label>}</div>}
       {quick&&taskContext&&<QuickTopic context={taskContext} onClose={()=>setQuick(false)} onSaved={topic=>{taskContext.onCreated(topic);change("topic_id",topic.id);setQuick(false);}}/>}
       <Button type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save"}
