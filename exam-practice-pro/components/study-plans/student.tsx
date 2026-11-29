@@ -377,7 +377,8 @@ function StudyContent({
                       preview={!!previewId}
                     />
                   ))}
-                  {!previewId && plan.progress && plan.access && (
+                  {!previewId && plan.progress && plan.access && (t.mock_id||(t.kind==="quiz"&&t.questions.length>0))&&<p className="mt-4 text-sm font-semibold" role="status">{plan.progress.completions.some(c=>c.task_id===t.id)?"Task completed":"Submit the assigned practice to complete this task."}</p>}
+                  {!previewId && plan.progress && plan.access && !t.mock_id && !(t.kind==="quiz"&&t.questions.length>0) && (
                     <label className="mt-4 flex min-h-11 items-center gap-3 text-sm font-semibold">
                       <input
                         type="checkbox"
