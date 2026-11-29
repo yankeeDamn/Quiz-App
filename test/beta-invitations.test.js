@@ -70,7 +70,7 @@ test('beta router is separate from admin and validates invitation before each at
  assert.doesNotMatch(routes,/requireAdmin|adminEmails|grantPlan/);
 });
 test('invitation code never appears in a URL and beta attempts suppress public sharing',()=>{
- const page=fs.readFileSync(path.resolve(__dirname,'../exam-practice-pro/app/exampro/beta/mock-01/page.tsx'),'utf8');
+ const page=fs.readFileSync(path.resolve(__dirname,'../exam-practice-pro/app/(student)/exampro/beta/mock-01/page.tsx'),'utf8');
  assert.match(page,/method:'POST',body:\{code:code\.trim\(\)\}/);
  const runner=fs.readFileSync(path.resolve(__dirname,'../exam-practice-pro/components/mocks/secure-exam.tsx'),'utf8');
  assert.match(runner,/betaMode \? '\/api\/v1\/beta\/attempt'/);

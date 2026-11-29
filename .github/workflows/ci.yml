@@ -201,7 +201,7 @@ jobs:
       - name: Check payment UI lint and types
         working-directory: exam-practice-pro
         run: |
-          npx eslint app/pricing/page.tsx app/account/payments/page.tsx components/payments/micro-passes.tsx components/payments/payment-history.tsx
+          npx eslint 'app/(student)/pricing/page.tsx' 'app/(student)/account/payments/page.tsx' components/payments/micro-passes.tsx components/payments/payment-history.tsx
           npx tsc --noEmit
       - run: node --test test/monetization-payments.test.js test/monetization.test.js test/monetization-payments-postgres.integration.js
       - run: npm run build

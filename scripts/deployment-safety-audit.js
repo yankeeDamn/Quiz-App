@@ -33,7 +33,7 @@ const AUDITED_FILES = Object.freeze([
   'src/services/draft-testing-gate.js',
   '.gitignore',
   'exam-practice-pro/lib/api.ts',
-  'exam-practice-pro/app/status/page.tsx',
+  'exam-practice-pro/app/(student)/status/page.tsx',
 ]);
 
 // Tracked source directories scanned for accidentally committed credentials.

@@ -88,6 +88,10 @@ async function intercept(route){
   const page=await context.newPage();page.on('pageerror',e=>browserErrors.push(e.message));
   await page.goto(origin+'/admin');
   assert.equal(await page.getByRole('link',{name:'Chat on WhatsApp',exact:true}).count(),0,'floating support must not obscure admin actions');
+  await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  const navigation=page.getByRole('navigation',{name:'Admin sections',exact:true});
+  await navigation.getByRole('link',{name:'Mock Tests & Exam Builder',exact:true}).click();
+  await page.waitForURL('**/admin/mocks');
   const manager=page.getByRole('region',{name:'Mock definitions manager',exact:true});
   await manager.getByText('13 of 13 definitions',{exact:true}).waitFor();
   assert.equal(await manager.getByRole('button',{name:'Next mock page',exact:true}).isDisabled(),false);
@@ -242,7 +246,7 @@ async function intercept(route){
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({animations:'disabled',path:path.join(output,'advertising-review-mobile.png'),fullPage:true});
   await page.goto(origin+'/contact');
   await page.getByRole('link',{name:'Chat on WhatsApp',exact:true}).waitFor();
-  await page.goto(origin+'/admin');await page.getByRole('region',{name:'Mock definitions manager',exact:true}).waitFor();
+  await page.goto(origin+'/admin/mocks');await page.getByRole('region',{name:'Mock definitions manager',exact:true}).waitFor();
   sessionEmail='different-account@example.test';
   const switched=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/session');
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await switched;

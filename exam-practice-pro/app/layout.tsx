@@ -1,12 +1,10 @@
 import type { Metadata } from 'next';
 import { Inter, Space_Grotesk, JetBrains_Mono, Hind_Siliguri, Noto_Sans_Devanagari } from 'next/font/google';
 import './globals.css';
-import { ThemeProvider } from '@/components/layout/theme-provider';
 import { AuthProvider } from '@/components/layout/auth-provider';
 import { UserStorageProvider } from '@/components/layout/user-storage-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { PageAnalytics } from '@/components/telemetry/page-analytics';
-import { FloatingWhatsApp } from '@/components/mocks/whatsapp-button';
 import { PwaRegister } from '@/components/pwa/pwa-register';
 
 const inter = Inter({
@@ -46,25 +44,17 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${inter.variable} ${heading.variable} ${mono.variable} ${bangla.variable} ${hindi.variable} font-sans antialiased`}>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          <AuthProvider>
-            <UserStorageProvider>
-              <TooltipProvider delay={300}>
-                <div className="relative flex min-h-screen flex-col bg-background">
-                  {children}
-                  <PwaRegister />
-                  <FloatingWhatsApp />
-                  <PageAnalytics />
-                </div>
-              </TooltipProvider>
-            </UserStorageProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <AuthProvider>
+          <UserStorageProvider>
+            <TooltipProvider delay={300}>
+              <div className="relative flex min-h-screen flex-col bg-background">
+                {children}
+                <PwaRegister />
+                <PageAnalytics />
+              </div>
+            </TooltipProvider>
+          </UserStorageProvider>
+        </AuthProvider>
       </body>
     </html>
   );

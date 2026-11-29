@@ -26,8 +26,8 @@ test('historic HTML no longer advertises fake institute domain or demo-only capt
 });
 
 test('live ExamPro editor uses real public branded link, not a fictitious tenant URL', () => {
-  const page = read('exam-practice-pro/app/exampro/page.tsx');
-  const publicPortal = read('exam-practice-pro/app/exampro/portal/page.tsx');
+  const page = read('exam-practice-pro/app/(student)/exampro/page.tsx');
+  const publicPortal = read('exam-practice-pro/app/(student)/exampro/portal/page.tsx');
   assert.match(page, /const publicPortalPath = '\/exampro\?institute='/);
   assert.match(page, /window\.location\.replace\(next\.pathname \+ next\.search\)/);
   assert.match(page, /new URL\('\/exampro\/portal'/);
