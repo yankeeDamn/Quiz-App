@@ -366,11 +366,40 @@ test("Study Plans lifecycle, API authorization and existing content integration"
       assert.equal(repeated.alreadyTagged,1);
       const tags=await admin("/question-tags/"+topic.id,undefined,"GET");
       assert.deepEqual(tags.questions,[{question_id:question.id}]);
-      const drillPlan=await admin("/plans",{slug:"study-drill-fixture",exam_id:"ssc-cgl",syllabus_id:sy.id,title:"Private drill fixture",duration:1,daily_minutes:10});
+      const drillPlan=await admin("/plans",{slug:"study-drill-fixture",exam_id:"ssc-cgl",syllabus_id:sy.id,title:"Private drill fixture",duration:1,daily_minutes:10,access_policy:"free"});
       const drill=await admin(`/plans/${drillPlan.id}/tasks`,{day:1,title:"Tagged drill",kind:"quiz",minutes:5,topic_id:topic.id,preview:true,drill_bank_topic:"__syllabus__",drill_count:1});
       const drillDetail=await admin("/plans/"+drillPlan.id,undefined,"GET");
       assert.deepEqual(drillDetail.tasks.find(t=>t.id===drill.id).question_ids,[question.id]);
       assert.equal((await call(`/admin/study-plans/plans/${drillPlan.id}/tasks`,"owner","POST",{day:1,title:"Too many",kind:"quiz",minutes:5,topic_id:topic.id,drill_bank_topic:"__syllabus__",drill_count:2})).status,409);
+      await db.query("INSERT INTO mock_topics(id,name,category) VALUES('study-fixture-extra','Extra fixture','Test')");
+      await db.query("INSERT INTO mock_questions(topic_id,position,question,options,answer,explanation,review_status,reviewed_at,access_tier) VALUES('study-fixture-extra',0,'Synthetic extra question',$1::jsonb,0,'Synthetic rationale','published',now(),'free')",[JSON.stringify(["A","B","C","D"])]);
+      const mock={id:"study-assigned-fixture",name:"Study assigned fixture",exam:"Test",level:"Practice",tier:"free",minutes:5,marksPerCorrect:1,negativeMarks:0,passPercent:50,sections:[{name:"Practice",parts:[{topic:"study-fixture-extra",from:0,to:1}]}]};
+      assert.equal((await call("/admin/tests","owner","POST",mock)).status,200);
+      const assignment=await call("/admin/tests/"+mock.id+"/assign-questions","owner","POST",{sectionIndex:0,questionIds:[question.id]});
+      assert.equal(assignment.status,200,JSON.stringify(assignment.data));assert.equal(assignment.data.data.added,1);
+      const repeatAssignment=await call("/admin/tests/"+mock.id+"/assign-questions","owner","POST",{sectionIndex:0,questionIds:[question.id]});
+      assert.equal(repeatAssignment.data.data.skipped,1);
+      const mappedSections=[{name:"Practice",parts:[...mock.sections[0].parts,{topic:"study-fixture",from:question.position,to:question.position+1}]}];
+      assert.equal((await call("/admin/tests/"+mock.id,"owner","PUT",{...mock,sections:mappedSections,active:true})).status,200);
+      assert.equal((await call("/admin/tests/"+mock.id+"/assign-questions","owner","POST",{sectionIndex:0,questionIds:[question.id]})).status,409);
+      const linked=await admin(`/plans/${drillPlan.id}/tasks`,{day:1,title:"Linked mock",kind:"mock",minutes:5,topic_id:topic.id,mock_id:mock.id});
+      const beforePublish=await admin("/plans/"+drillPlan.id,undefined,"GET");
+      await admin("/plans/"+drillPlan.id+"/publish",{revision:beforePublish.revision,acknowledged:true});
+      assert.equal((await call("/study-plans/study-drill-fixture/enroll","free","POST",{start_date:"2026-01-01"})).status,200);
+      const drillPath="/study-plans/study-drill-fixture/tasks/"+drill.id+"/complete";
+      assert.equal((await call(drillPath,"free","PUT",{completed:true,answers:{}})).status,409);
+      assert.equal((await call(drillPath,"free","PUT",{completed:true,answers:{[question.id]:3}})).status,200);
+      const linkedPath="/study-plans/study-drill-fixture/tasks/"+linked.id+"/complete";
+      assert.equal((await call(linkedPath,"free","PUT",{completed:true,attemptId:question.id})).status,404);
+      const start=await call("/exam-attempts/start","free","POST",{testId:mock.id});
+      assert.equal(start.status,200,JSON.stringify(start.data));
+      const attempt=start.data.data.attempt;
+      assert.equal((await call(linkedPath,"free","PUT",{completed:true,attemptId:attempt.id})).status,404);
+      const submitted=await call("/exam-attempts/"+attempt.id+"/submit","free","POST",{responses:{}});
+      assert.equal(submitted.status,200,JSON.stringify(submitted.data));
+      const complete=await call(linkedPath,"free","PUT",{completed:true,attemptId:attempt.id});
+      assert.equal(complete.status,200,JSON.stringify(complete.data));assert.equal(complete.data.data.percentage,100);
+      await admin("/plans/"+drillPlan.id+"/archive",{});
       preview = await admin(`/plans/${plan.id}/tasks`, {
         day: 1,
         title: "Free fixture task",
