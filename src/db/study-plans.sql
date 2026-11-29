@@ -85,4 +85,13 @@ CREATE INDEX IF NOT EXISTS study_tasks_day ON study_tasks(plan_id,day,display_or
 CREATE INDEX IF NOT EXISTS study_enrollments_plan ON study_enrollments(plan_id);
 CREATE INDEX IF NOT EXISTS study_resources_exam ON study_resources(exam_id,topic_id,status);
 CREATE INDEX IF NOT EXISTS study_pyq_topic ON study_pyq_metadata(exam_id,topic_id,verification);
+-- Optional additive tagging; does not change existing questions or PYQ provenance.
+CREATE TABLE IF NOT EXISTS study_question_topics (
+ question_id uuid NOT NULL REFERENCES mock_questions(id) ON DELETE CASCADE,
+ topic_id uuid NOT NULL REFERENCES study_topics(id) ON DELETE CASCADE,
+ tagged_by text NOT NULL,
+ tagged_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(question_id,topic_id)
+);
+CREATE INDEX IF NOT EXISTS study_question_topics_by_topic ON study_question_topics(topic_id,question_id);
 COMMIT;

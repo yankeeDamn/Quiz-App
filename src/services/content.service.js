@@ -282,7 +282,8 @@ class ContentService {
     const topicIds = [...new Set(parts.map(p => p.topic))];
     const [topics, questions] = await Promise.all([
       db.query('SELECT id, name, category, active FROM mock_topics WHERE id = ANY($1::text[])', [topicIds]),
-      db.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier
+      db.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier,
+           ARRAY(SELECT m.id FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') p WHERE m.tier IN ('premium','pro') AND p->>'topic'=mock_questions.topic_id AND mock_questions.position >= (p->>'from')::int AND mock_questions.position < (p->>'to')::int) AS reserved_by
          FROM mock_questions WHERE topic_id = ANY($1::text[]) AND active ORDER BY topic_id, position`, [topicIds]),
     ]);
     if (topics.rows.length !== topicIds.length) {
@@ -296,6 +297,8 @@ class ContentService {
       return fail('Publication blocked: every question must be reviewed and published first.');
     if(definition.tier==='free' && referenced.some(q=>q.access_tier!=='free'))
       return fail('Publication blocked: a free test cannot include Pro-only questions.');
+    if(definition.tier==='free' && referenced.some(q=>(q.reserved_by||[]).some(id=>id!==definition.id)))
+      return fail('Publication blocked: a free test includes questions reserved by another Pro definition. Choose different ranges.');
     const byTopic = new Map(topics.rows.map(t => [t.id, {...t, questions: []}]));
     for (const q of questions.rows) {
       byTopic.get(q.topic_id)?.questions.push({
@@ -359,6 +362,41 @@ class ContentService {
         hiddenReason:live ? null : !t.active ? 'Draft — publish after review.' :
           `Hidden: ${questionCount}/${configuredQuestionCount} accessible questions. Check active topics, question review, access tiers and duplicate ranges.`};
     });
+  }
+
+  async assignQuestionsToDraft(id,sectionIndex,questionIds) {
+    if(!SLUG.test(id)||!Number.isInteger(sectionIndex)||sectionIndex<0||!Array.isArray(questionIds)||!questionIds.length||questionIds.length>200||questionIds.some(q=>typeof q!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)))return fail('Choose a draft mock, section and 1–200 questions.');
+    const ids=[...new Set(questionIds)];
+    const client=await db.getClient();
+    try {
+      await client.query('BEGIN');
+      const result=await client.query('SELECT * FROM mock_tests WHERE id=$1 FOR UPDATE',[id]);
+      const row=result.rows[0];
+      const reject=async message=>{await client.query('ROLLBACK');return fail(message);};
+      if(!row||row.active)return await reject('Only inactive draft mocks can receive bulk assignments.');
+      const sections=structuredClone(row.sections);
+      if(!sections[sectionIndex])return await reject('The section no longer exists. Refresh the mock.');
+      const selected=await client.query(`SELECT q.id,q.topic_id,q.position,q.access_tier,q.active,q.review_status,q.reviewed_at,t.active AS topic_active,
+         EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') p WHERE m.tier IN ('premium','pro') AND p->>'topic'=q.topic_id AND q.position >= (p->>'from')::int AND q.position < (p->>'to')::int) AS reserved
+         FROM mock_questions q JOIN mock_topics t ON t.id=q.topic_id WHERE q.id=ANY($1::uuid[]) FOR SHARE OF q,t`,[ids]);
+      const byId=new Map(selected.rows.map(q=>[q.id,q]));
+      let added=0,skipped=0;
+      for(const qid of ids){
+        const q=byId.get(qid);
+        if(!q||!q.active||!q.topic_active||q.review_status!=='published'||!q.reviewed_at)return await reject('All selected questions must be active, reviewed and published.');
+        if((row.tier==='free'&&(q.access_tier!=='free'||q.reserved))||(row.tier==='premium'&&q.access_tier!=='premium'))return await reject('Question access conflicts with this mock. Bulk assignment cannot reserve existing free content for Pro.');
+        if(sections.some(s=>s.parts.some(p=>p.topic===q.topic_id&&q.position>=p.from&&q.position<p.to))){skipped++;continue;}
+        const parts=sections[sectionIndex].parts,last=parts.at(-1);
+        if(last?.topic===q.topic_id&&last.to===q.position&&last.to-last.from<500)last.to++;
+        else parts.push({topic:q.topic_id,from:q.position,to:q.position+1});
+        added++;
+      }
+      const topics=await client.query('SELECT id FROM mock_topics');
+      const checked=checkTest({name:row.name,exam:row.exam,level:row.level,tier:row.tier,minutes:row.minutes,marksPerCorrect:row.marks_per_correct,negativeMarks:row.negative_marks,passPercent:row.pass_percent,sections},topics.rows.map(t=>t.id));
+      if(!checked.ok)return await reject(checked.error);
+      if(added)await client.query('UPDATE mock_tests SET sections=$2::jsonb,updated_at=NOW() WHERE id=$1 AND NOT active',[id,JSON.stringify(checked.value.sections)]);
+      await client.query('COMMIT');mocks.invalidate();return {ok:true,value:{added,skipped}};
+    }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
   }
 
   async topicIds() {

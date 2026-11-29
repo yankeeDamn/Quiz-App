@@ -18,6 +18,7 @@ import { QuestionsTab } from '@/components/admin/questions-tab';
 import { TestsTab } from '@/components/admin/tests-tab';
 import { PracticeLibraryTab } from '@/components/admin/practice-library-tab';
 import type { AdminSection } from '@/lib/admin';
+import {PublishingPipeline} from '@/components/admin/publishing-pipeline';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, description: 'Your content, publishing queue and service status at a glance.' },
@@ -57,7 +58,7 @@ function WorkspaceContent({initialSection}:{initialSection:AdminSection}) {
                 <div className="min-w-0"><p className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">Workspace <ChevronRight className="h-3 w-3" /> {selected.label}</p><h1 ref={heading} tabIndex={-1} className="text-3xl font-bold tracking-tight focus:outline-none">{selected.label}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{selected.description}</p></div>
                 <Button variant="outline" className="min-h-11 rounded-xl bg-card" asChild><Link href="/exampro">Open exam hall <ArrowUpRight /></Link></Button>
               </div>
-              {section==="overview"&&<CommandMetrics onNavigate={navigate}/>}<section id="admin-section" aria-label={selected.label} className="min-w-0">
+              {(['questions','practice','tests','catalogue','study-plans'] as string[]).includes(section)&&<PublishingPipeline key={section} stage={section==='study-plans'?4:section==='tests'?2:section==='catalogue'?3:1}/>}{section==="overview"&&<CommandMetrics onNavigate={navigate}/>}<section id="admin-section" aria-label={selected.label} className="min-w-0">
                 {section === 'study-plans' && <StudyPlanManager/>}
                 {section === 'monetization' && <MonetizationTab/>}
                 {section === 'overview' && <AdminOverview onNavigate={navigate} />}

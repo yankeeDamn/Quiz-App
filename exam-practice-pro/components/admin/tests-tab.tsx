@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import {NextStep} from './publishing-pipeline';
+import {QuestionMapper} from './question-mapper';
 import { admin, type AdminTest, type AdminTopic, type TestSection } from '@/lib/admin';
 import { Field, Notice, card, input } from '@/components/admin/ui';
 import { LiveCatalogue } from '@/components/admin/live-catalogue';
@@ -52,6 +54,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
   const [reviewId,setReviewId] = useState<string|null>(null);
   const [readinessId,setReadinessId] = useState<string|null>(null);
   const [preview, setPreview] = useState<{name:string;minutes:number;questionCount:number;questions:{id:string;question:string}[]}|null>(null);
+  const [savedMock,setSavedMock]=useState<{id:string;active:boolean}|null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -83,6 +86,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
     setBusy(false);
     if (r.ok) {
       changed();
+      setSavedMock({id:editingId||draft.id,active:draft.active});
       setMsg({ kind: 'ok', text: editingId ? 'Test saved.' : 'Draft created. Publish it when ready.' });
       setDraft(null);
       setEditingId(null);
@@ -159,6 +163,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
 
   return (
     <div className="grid gap-6">
+      {savedMock&&<NextStep message={savedMock.active?'Mock changes saved. Verify the current learner catalogue and source question readiness.':'Mock saved as draft. Review all assigned questions, then run the publication check before going live.'} onDismiss={()=>setSavedMock(null)}><Button type="button" variant="outline" onClick={()=>setChecklistId(savedMock.id)}>Run Pre-Publish Check</Button></NextStep>}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <div role="group" aria-label="Admin mock views" className="flex flex-wrap gap-2">
@@ -175,7 +180,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
       {bulk&&<Dialog open onOpenChange={open=>{if(!open&&!busy)setBulk(null);}}><DialogContent showCloseButton={!busy} className="max-h-[90dvh] overflow-y-auto rounded-3xl p-6 sm:max-w-2xl"><DialogHeader><DialogTitle>Review publication candidates</DialogTitle><DialogDescription>{bulk.filter(t=>t.ready).length} ready of {bulk.length} drafts. Publication does not perform human review. Only the ready definitions listed below will be submitted; the server checks each one again.</DialogDescription></DialogHeader><ul className="max-h-80 space-y-3 overflow-y-auto text-sm">{bulk.map(t=><li key={t.id} className="rounded-xl border p-3"><strong>{t.name}</strong><p className={`mt-1 text-xs ${t.ready?'text-emerald-700 dark:text-emerald-300':'text-muted-foreground'}`}>{t.ready?'Ready to publish':t.blocker||'Not ready'}</p></li>)}</ul><div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={()=>setBulk(null)}>Cancel</Button><Button disabled={busy||!bulk.some(t=>t.ready)} onClick={()=>void publishReviewed()}>{busy?'Publishing…':'Publish reviewed candidates'}</Button></div></DialogContent></Dialog>}
       {confirmation&&<Dialog open onOpenChange={open=>{if(!open&&!busy)setConfirmation(null);}}><DialogContent showCloseButton={!busy} className="rounded-3xl p-6 sm:max-w-lg"><DialogHeader><DialogTitle>{confirmation.remove?'Delete unused draft?':confirmation.change?.tier?'Change mock access?':confirmation.change?.active?'Publish this mock?':'Unpublish this mock?'}</DialogTitle><DialogDescription>{confirmation.test.name}</DialogDescription></DialogHeader><div className="rounded-xl border bg-muted/30 p-4 text-sm leading-relaxed">{confirmation.remove?'This removes the mock definition only. Source questions and existing attempts are retained. The server blocks deletion if the definition has attempts, is active or reserves shared paid questions.':confirmation.change?.tier?`The mock will use ${confirmation.change.tier==='free'?'Free':'Pro'} access. Source question access and review status are unchanged. Inaccessible or unreviewed source questions can keep this mock hidden.`:confirmation.change?.active?'The server will check all source topics, question positions, recorded reviews and required editorial sign-offs. Learners can see the mock only after all publication checks pass.':'This removes the mock from the learner catalogue. Source questions and saved attempts are preserved.'}</div><div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={()=>setConfirmation(null)}>Cancel</Button><Button variant={confirmation.remove?'destructive':'default'} disabled={busy} onClick={()=>void confirmAction()}>{busy?<><LoaderCircle className="animate-spin"/>Saving…</>:confirmation.remove?'Delete draft':confirmation.change?.tier?'Confirm access change':confirmation.change?.active?'Confirm publication':'Unpublish mock'}</Button></div></DialogContent></Dialog>}
 
-      {checklistId&&<Dialog open onOpenChange={open=>{if(!open&&!busy)setChecklistId(null);}}><DialogContent showCloseButton={!busy} className="max-h-[90dvh] overflow-y-auto rounded-3xl p-1 sm:max-w-5xl"><DialogTitle className="sr-only">Mock publishing readiness</DialogTitle><DialogDescription className="sr-only">Review source questions and topic readiness before publishing.</DialogDescription><PublicationChecklist key={checklistId} testId={checklistId} onClose={()=>setChecklistId(null)} onEditQuestions={onEditQuestions} busy={busy} actionError={msg?.kind==='error'?msg.text:''} onPublish={id=>{const t=tests.find(t=>t.id===id);if(t)askQuick(t,{active:true});}}/></DialogContent></Dialog>}
+      {checklistId&&<Dialog open onOpenChange={open=>{if(!open&&!busy)setChecklistId(null);}}><DialogContent showCloseButton={!busy} className="top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-full translate-x-0 translate-y-0 overflow-y-auto rounded-none p-2 sm:max-w-5xl"><DialogTitle className="sr-only">Mock publishing readiness</DialogTitle><DialogDescription className="sr-only">Review source questions and topic readiness before publishing.</DialogDescription><PublicationChecklist key={checklistId} testId={checklistId} tier={tests.find(t=>t.id===checklistId)?.tier} onClose={()=>setChecklistId(null)} onEditQuestions={onEditQuestions} busy={busy} actionError={msg?.kind==='error'?msg.text:''} onPublish={id=>{const t=tests.find(t=>t.id===id);if(t)askQuick(t,{active:true});}}/></DialogContent></Dialog>}
       <div ref={secondaryPanel} className="scroll-mt-24"/>
       {readinessId && <MockReleaseReadiness key={readinessId} testId={readinessId} onClose={()=>setReadinessId(null)} />}
       {reviewId && <MockReview key={reviewId} testId={reviewId} onClose={()=>setReviewId(null)} />}
@@ -206,6 +211,8 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
             <Field label="Marks lost per wrong answer"><input className={input} type="number" step="0.01" min={0} required value={draft.negativeMarks} onChange={(e) => setDraft({ ...draft, negativeMarks: e.target.value })} /></Field>
           </div>
 
+          <div><Button type="button" variant="outline" onClick={()=>setDraft({...draft,marksPerCorrect:'2',negativeMarks:'0.50'})}>SSC CGL marking preset (+2 / −0.50)</Button></div>
+          <QuestionMapper topics={topics} sections={draft.sections} tier={draft.tier} onChange={sections=>setDraft({...draft,sections})}/>
           <div className="grid gap-4">
             {draft.sections.map((s, si) => (
               <fieldset key={si} className="grid gap-3 rounded-lg border p-3">

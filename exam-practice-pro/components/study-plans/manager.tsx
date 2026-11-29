@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { admin } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
+import {NextStep} from "@/components/admin/publishing-pipeline";
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 type Row = Record<string, unknown>;
 type Readiness = {
   ready: boolean;
@@ -26,6 +28,7 @@ type Field = {
   kind?: "number" | "text" | "textarea" | "check" | "list";
   options?: { value: string; label: string }[];
   required?: boolean;
+  hint?: string;
 };
 const asString = (v: unknown) =>
   typeof v === "string" ? v : v == null ? "" : String(v);
@@ -64,6 +67,7 @@ export function StudyPlanManager() {
   const [reviewAck, setReviewAck] = useState(false);
   const [readinessError, setReadinessError] = useState("");
   const [dayFilter, setDayFilter] = useState("");
+  const [taskSaved,setTaskSaved]=useState<{day:number;planId:string}|null>(null);
   const selectedId = asString(selected?.id);
   const selectedRevision = selected?.revision;
   const draftSelected = selected?.status === "draft";
@@ -589,26 +593,7 @@ export function StudyPlanManager() {
                   {days.map(d=><option key={asString(d.day)} value={asString(d.day)}>Day {asString(d.day)}</option>)}
                 </select>
               </label>
-              {tasks.filter(t=>!dayFilter || asString(t.day)===dayFilter).map((t) => (
-                <button
-                  className="block w-full rounded-lg border p-3 text-left text-sm"
-                  key={asString(t.id)}
-                  onClick={() =>
-                    setEdit({
-                      ...t,
-                      objectives:
-                        days.find((d) => d.day === t.day)?.objectives || "",
-                    })
-                  }
-                >
-                  Day {asString(t.day)} · {asString(t.display_order)} ·{" "}
-                  {asString(t.title)}
-                  <span className="block text-xs text-muted-foreground">
-                    {asString(t.kind)} ·{" "}
-                    {t.preview ? "Free preview" : "Full plan"}
-                  </span>
-                </button>
-              ))}
+              {days.filter(d=>!dayFilter||asString(d.day)===dayFilter).map(d=>{const dayTasks=tasks.filter(t=>t.day===d.day).sort((a,b)=>Number(a.display_order)-Number(b.display_order));return <details key={asString(d.day)} open className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Day {asString(d.day)} · {dayTasks.reduce((n,t)=>n+Number(t.minutes||0),0)} min · {dayTasks.length} tasks</summary><div className="mt-2 space-y-2">{dayTasks.map(t=><button type="button" className="block w-full rounded-lg border p-3 text-left text-sm" key={asString(t.id)} onClick={()=>setEdit({...t,objectives:d.objectives||""})}>Day {asString(t.day)} · {asString(t.display_order)} · {asString(t.title)}<span className="block text-xs text-muted-foreground">{asString(t.kind)} · {asString(t.minutes)} min · {t.required?"Required":"Optional"} · {t.preview?"Free preview":"Full plan"}</span></button>)}</div></details>;})}
             </div>
             {selected.status === "draft" && (
               <div>
@@ -620,8 +605,10 @@ export function StudyPlanManager() {
                     New task
                   </Button>
                 </div>
+                {taskSaved&&taskSaved.planId===selectedId&&<NextStep message={`Task saved to Day ${taskSaved.day}. Add a checkpoint quiz or review the learner preview.`} onDismiss={()=>setTaskSaved(null)}><Button type="button" variant="outline" onClick={()=>{setEdit({kind:"quiz",day:taskSaved.day,objectives:days.find(d=>Number(d.day)===taskSaved.day)?.objectives||""});setTaskSaved(null);}}>Add Quiz Task</Button><Button asChild variant="outline"><Link href={`/admin/study-plans/preview/${selectedId}?day=${taskSaved.day}`} target="_blank" rel="noopener noreferrer">Preview as Student</Link></Button></NextStep>}
                 <Editor
-                  key={asString(edit.id) || "new-task"}
+                  taskContext={{syllabusId:asString(selected.syllabus_id),topics:data.topics,bankTopics:data.bankTopics,onCreated:topic=>setData(old=>old?{...old,topics:[...old.topics,topic]}:old)}}
+                  key={asString(edit.id) || `new-task-${asString(edit.kind)}-${asString(edit.day)}`}
                   busy={busy}
                   initial={{ ...defaults, kind: edit.kind || "reading" }}
                   fields={[
@@ -642,7 +629,7 @@ export function StudyPlanManager() {
                       "revision",
                       "guidance",
                     ]),
-                    topic,
+                    {...topic,options:options(data.topics.filter(t=>t.syllabus_id===selected.syllabus_id&&t.status!=="archived"))},
                     {
                       key: "minutes",
                       label: "Estimated minutes",
@@ -666,8 +653,8 @@ export function StudyPlanManager() {
                     },
                     {
                       key: "mock_id",
-                      label: "Existing mock / practice quiz",
-                      options: options(data.mocks),
+                      label: "Linked Practice / Quiz",
+                      options: data.mocks.map(m=>({value:asString(m.id),label:`${asString(m.name)} · ${m.active?"Active definition":"Draft"}`})),
                     },
                     {
                       key: "question_ids",
@@ -684,6 +671,7 @@ export function StudyPlanManager() {
                     );
                     if (r) {
                       await openPlan(selected);
+                      setTaskSaved({day:Number(value.day),planId:selectedId});
                       setEdit({});
                     }
                   }}
@@ -878,11 +866,13 @@ function Editor({
   initial,
   busy,
   onSave,
+  taskContext,
 }: {
   fields: Field[];
   initial: Row;
   busy: boolean;
   onSave: (value: Row) => Promise<unknown>;
+  taskContext?: {syllabusId:string;topics:Row[];bankTopics:Row[];onCreated:(topic:Row)=>void};
 }) {
   const [value, setValue] = useState<Row>(() =>
     Object.fromEntries(
@@ -892,6 +882,7 @@ function Editor({
       ]),
     ),
   );
+  const [quick,setQuick]=useState(false);
   const change = (key: string, v: unknown) =>
     setValue((old) => ({ ...old, [key]: v }));
   return (
@@ -901,6 +892,7 @@ function Editor({
         e.preventDefault();
         void onSave({
           ...value,
+          ...(taskContext&&(value.kind!=="quiz"||value.mock_id)?{drill_bank_topic:"",drill_count:null}:{}),
           ...Object.fromEntries(
             fields
               .filter((f) => f.kind === "list")
@@ -915,8 +907,8 @@ function Editor({
         });
       }}
     >
-      {fields.map((f) => (
-        <label key={f.key} className="block text-sm font-medium">
+      {fields.filter(f=>!taskContext||f.key!=="mock_id"||["quiz","mock"].includes(asString(value.kind))||!!value.mock_id).map((f) => (
+        <div key={f.key} className="space-y-1"><label className="block text-sm font-medium">
           {f.kind === "check" ? (
             <span className="flex items-center gap-2">
               <input
@@ -975,10 +967,37 @@ function Editor({
             </>
           )}
         </label>
+        {taskContext&&TASK_HINTS[f.key]&&<p className="text-xs text-muted-foreground">{TASK_HINTS[f.key]}</p>}
+        {taskContext&&f.key==="topic_id"&&<><Button type="button" variant="outline" size="sm" onClick={()=>setQuick(true)}>+ Quick-Add Syllabus Topic</Button>{!f.options?.length&&<p className="text-xs text-muted-foreground">No syllabus nodes yet. Create a stage first, then its subject, chapter and topic.</p>}</>}
+        </div>
       ))}
+      {taskContext&&value.kind==="quiz"&&!value.mock_id&&<div className="space-y-2 rounded-lg border p-3"><h4 className="text-sm font-semibold">Generate topic drill</h4><p className="text-xs text-muted-foreground">Select the syllabus topic above, then use its tagged questions or choose a corresponding bank topic. The server selects eligible published questions at save time and stores stable question links. Existing linked IDs are replaced only when a bank topic is selected.</p><label className="block text-sm">Question-bank topic<select className={input} value={asString(value.drill_bank_topic)} onChange={e=>{change("drill_bank_topic",e.target.value);if(e.target.value&&!value.drill_count)change("drill_count",25);}}><option value="">Use existing question links instead</option><option value="__syllabus__">Questions tagged to selected syllabus topic</option>{taskContext.bankTopics.map(t=><option key={asString(t.id)} value={asString(t.id)}>{asString(t.name)}</option>)}</select></label>{!!value.drill_bank_topic&&<label className="block text-sm">Question count<input className={input} type="number" min={1} max={200} required value={asString(value.drill_count)} onChange={e=>change("drill_count",Number(e.target.value))}/></label>}</div>}
+      {quick&&taskContext&&<QuickTopic context={taskContext} onClose={()=>setQuick(false)} onSaved={topic=>{taskContext.onCreated(topic);change("topic_id",topic.id);setQuick(false);}}/>}
       <Button type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save"}
       </Button>
     </form>
   );
+}
+
+const TASK_HINTS:Record<string,string>={
+ day:"Choose a day within the plan duration.",
+ objectives:"Shared learning goal for this day. Editing another task on this day updates the same objective.",
+ title:"Use a short, specific learner-facing task title.",
+ description:"Explain what to learn, practise or revise.",
+ kind:"Choose reading, PDF, PYQ, quiz, mock, revision or guidance.",
+ topic_id:"Choose a node from this plan’s syllabus version.",
+ minutes:"Estimated time to finish this task in minutes.",
+ display_order:"Lower numbers appear first within the same day.",
+ required:"Required tasks count towards plan completion.",
+ preview:"Allow learners without Pro access to open this task. All linked resources must also permit free access.",
+ mock_id:"Link a published and eligible mock; draft links must pass readiness before plan publication.",
+ question_ids:"Use existing question UUIDs. Publication checks availability and access."
+};
+function QuickTopic({context,onClose,onSaved}:{context:{syllabusId:string;topics:Row[]};onClose:()=>void;onSaved:(topic:Row)=>void}){
+ const nodes=context.topics.filter(t=>t.syllabus_id===context.syllabusId&&t.status!=="archived");
+ const [kind,setKind]=useState("stage"),[parent,setParent]=useState(""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const parentKind:Record<string,string>={subject:"stage",chapter:"subject",topic:"chapter"};
+ const save=async()=>{if(busy||!name.trim()||(kind!=="stage"&&!parent))return;setBusy(true);setError("");const r=await admin<Row>("/study-plans/topics","POST",{syllabus_id:context.syllabusId,kind,parent_id:kind==="stage"?null:parent,name:name.trim(),status:"draft"});setBusy(false);if(r.ok)onSaved(r.data);else setError(r.message);};
+ return <Dialog open onOpenChange={open=>{if(!open&&!busy)onClose();}}><DialogContent><DialogTitle>Quick-Add Syllabus Topic</DialogTitle><DialogDescription>Creates a draft node in this plan’s syllabus. Existing review and hierarchy requirements still apply.</DialogDescription><label className="block text-sm">Hierarchy level<select className={input} value={kind} onChange={e=>{setKind(e.target.value);setParent("");}}>{["stage","subject","chapter","topic"].map(k=><option key={k}>{k}</option>)}</select></label>{kind!=="stage"&&<label className="block text-sm">Parent<select className={input} value={parent} onChange={e=>setParent(e.target.value)}><option value="">Choose parent…</option>{nodes.filter(t=>t.kind===parentKind[kind]).map(t=><option key={asString(t.id)} value={asString(t.id)}>{asString(t.name)}</option>)}</select></label>}<label className="block text-sm">Name<input className={input} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>{error&&<p role="alert" className="text-sm">{error}</p>}<Button type="button" disabled={busy||!name.trim()||(kind!=="stage"&&!parent)} onClick={()=>void save()}>{busy?"Saving…":"Create draft topic"}</Button><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button></DialogContent></Dialog>;
 }

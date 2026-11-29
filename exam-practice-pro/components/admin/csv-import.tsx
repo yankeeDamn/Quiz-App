@@ -42,7 +42,7 @@ function downloadTemplate(){
  const a=document.createElement('a');a.href=url;a.download='exampro-questions-template.csv';a.click();
  URL.revokeObjectURL(url);
 }
-export function CsvImport({topic,onSaved}:{topic:string;onSaved:()=>void}){
+export function CsvImport({topic,onSaved}:{topic:string;onSaved:(added:number)=>void}){
  const [rows,setRows]=useState<QuestionInput[]>([]);
  const [selectedFile,setSelectedFile]=useState('');
  const [message,setMessage]=useState('');
@@ -61,6 +61,7 @@ export function CsvImport({topic,onSaved}:{topic:string;onSaved:()=>void}){
    setRows(parsed);setMessage(`${file.name}: ${parsed.length} rows parsed. Validate against the database before importing.`);
   }catch(e){setMessage(e instanceof Error?e.message:'Could not parse CSV')}
  };
+ const readJson=async(file?:File)=>{setApproved(false);setErrors([]);setRows([]);setMessage('');setSelectedFile('');if(!file)return;try{if(file.size>1024*1024)throw Error('Maximum JSON size is 1 MB');const raw:unknown=JSON.parse(await file.text());if(!Array.isArray(raw)||!raw.length||raw.length>200)throw Error('Expected 1–200 question objects');const parsed=raw.map((r,i)=>{if(!r||typeof r.question!=='string'||!r.question.trim()||!Array.isArray(r.options)||r.options.length!==4||r.options.some((o:unknown)=>typeof o!=='string'||!o.trim())||!Number.isInteger(r.answer)||r.answer<0||r.answer>3||typeof r.explanation!=='string'||!r.explanation.trim())throw Error('Invalid question, four options, answer index (0–3) or explanation at row '+(i+1));return {question:r.question,options:r.options,answer:r.answer,explanation:r.explanation,difficulty:r.difficulty||'Moderate'} as QuestionInput;});setRows(parsed);setSelectedFile(file.name);setMessage(`${parsed.length} JSON rows parsed for the selected topic. Validate before importing.`);}catch(e){setMessage(e instanceof Error?e.message:'Invalid JSON');}};
  const preview=async()=>{
   setBusy(true);setApproved(false);
   try{
@@ -77,7 +78,7 @@ export function CsvImport({topic,onSaved}:{topic:string;onSaved:()=>void}){
    const result=await admin<{valid:boolean;added:number;errors:{row:number;message:string}[]}>(`/topics/${topic}/import`,'POST',{questions:rows});
    if(!result.ok)throw Error(result.message);
    setErrors(result.data.errors);setApproved(false);
-   if(result.data.valid){setMessage(`Imported ${result.data.added} questions.`);setRows([]);onSaved()}
+   if(result.data.valid){setMessage(`Imported ${result.data.added} questions.`);setRows([]);onSaved(result.data.added)}
    else setMessage('Import cancelled: data changed or duplicates found. No rows were saved.');
   }catch(e){setMessage(e instanceof Error?e.message:'Import failed')}
   finally{setBusy(false)}
@@ -88,6 +89,7 @@ export function CsvImport({topic,onSaved}:{topic:string;onSaved:()=>void}){
    <input aria-label="Choose CSV file" className="max-w-full rounded-lg border border-input px-3 py-2 text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:font-semibold" type="file" accept=".csv,text/csv"
      onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void read(file)}}/></div>
   <p className="mt-2 text-xs text-muted-foreground">Choose the downloaded raw .csv file for the selected topic (not the GitHub page). If the file dialog does not open, use Chrome or Edge on a desktop and try again.</p>
+  <label className="mt-3 block text-sm">Or choose JSON question file<input aria-label="Choose JSON file" type="file" accept=".json,application/json" className="block max-w-full" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void readJson(file);}}/></label>
   {selectedFile&&<p className="mt-2 text-sm font-semibold" aria-live="polite">Selected: {selectedFile} — {rows.length} rows</p>}
   {message&&<p className="mt-3 text-sm" role="status">{message}</p>}
   {errors.map((error,i)=><Notice key={i} kind="error">Row {error.row}: {error.message}</Notice>)}

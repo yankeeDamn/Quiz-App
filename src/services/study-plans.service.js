@@ -271,8 +271,8 @@ function createService(db = database, books = require("./ebooks.service")) {
     );
     for (const t of tasks) {
       t.questions = await rows(
-        `SELECT q.id,q.question,q.options,q.difficulty FROM study_task_questions l JOIN mock_questions q ON q.id=l.question_id WHERE l.task_id=$1 AND q.active AND q.review_status='published' AND ($2 OR q.access_tier='free') AND ($3 <> 'pyq' OR EXISTS(SELECT 1 FROM study_pyq_metadata py WHERE py.question_id=q.id AND py.verification='verified' AND py.exam_id=$4)) ORDER BY l.display_order`,
-        [t.id, paid, t.kind, p.exam_id],
+        `SELECT q.id,q.question,q.options,q.difficulty FROM study_task_questions l JOIN mock_questions q ON q.id=l.question_id WHERE l.task_id=$1 AND q.active AND q.review_status='published' AND ($2 OR q.access_tier='free') AND ($3 <> 'pyq' OR EXISTS(SELECT 1 FROM study_pyq_metadata py WHERE py.question_id=q.id AND py.verification='verified' AND py.exam_id=$4)) AND (NOT $5 OR (q.reviewed_at IS NOT NULL AND EXISTS(SELECT 1 FROM mock_topics mt WHERE mt.id=q.topic_id AND mt.active) AND ($2 OR NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int)))) ORDER BY l.display_order`,
+        [t.id, paid, t.kind, p.exam_id,t.kind==='quiz'&&!t.mock_id],
       );
       t.resource = t.resource_id
         ? (
@@ -328,10 +328,21 @@ function createService(db = database, books = require("./ebooks.service")) {
         c,
       );
       const t = await one(
-        "SELECT day FROM study_tasks WHERE id=$1 AND plan_id=$2",
+        "SELECT day,mock_id,kind FROM study_tasks WHERE id=$1 AND plan_id=$2",
         [taskId, p.id],
         c,
       );
+      if(input.completed&&input.attemptId!==undefined){
+        if(!t.mock_id)throw v.fail('This task has no assigned mock',409);
+        await one(`SELECT a.id FROM exam_attempts_v2 a JOIN study_enrollments e ON e.user_id=a.user_id AND e.plan_id=$4 WHERE a.id=$1 AND a.user_id=$2 AND a.test_id=$3 AND a.submitted_at IS NOT NULL AND a.submitted_at>=e.enrolled_at AND a.result IS NOT NULL AND (a.snapshot->>'adminDraft') IS DISTINCT FROM 'true'`,[v.id(input.attemptId),uid,t.mock_id,p.id],c);
+      }
+      if(input.completed&&input.answers!==undefined){
+        if(t.kind!=='quiz'||t.mock_id||!input.answers||typeof input.answers!=='object'||Array.isArray(input.answers))throw v.fail('Invalid topic drill submission');
+        const paid=await pro(user,c);
+        const qs=await rows(`SELECT q.id FROM study_task_questions l JOIN mock_questions q ON q.id=l.question_id WHERE l.task_id=$1 AND q.active AND q.review_status='published' AND ($2 OR q.access_tier='free') AND q.reviewed_at IS NOT NULL AND EXISTS(SELECT 1 FROM mock_topics mt WHERE mt.id=q.topic_id AND mt.active) AND ($2 OR NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))`,[taskId,paid],c);
+        const total=await one('SELECT count(*)::int AS count FROM study_task_questions WHERE task_id=$1',[taskId],c);
+        if(!qs.length||qs.length!==total.count||Object.keys(input.answers).length!==qs.length||qs.some(q=>!Object.hasOwn(input.answers,q.id)||!Number.isInteger(input.answers[q.id])||input.answers[q.id]<0||input.answers[q.id]>3))throw v.fail('Answer every available linked question before submitting',409);
+      }
       if (input.completed)
         await c.query(
           "INSERT INTO study_completions(user_id,plan_id,task_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
@@ -377,8 +388,8 @@ function createService(db = database, books = require("./ebooks.service")) {
     );
     if (!access && !t.preview) throw v.fail("Active Pro access required", 403);
     const q = await one(
-      `SELECT q.answer,q.explanation FROM mock_questions q JOIN study_task_questions l ON l.question_id=q.id WHERE l.task_id=$1 AND q.id=$2 AND q.active AND q.review_status='published' AND ($3 OR q.access_tier='free') AND ($4 <> 'pyq' OR EXISTS(SELECT 1 FROM study_pyq_metadata py WHERE py.question_id=q.id AND py.verification='verified' AND py.exam_id=$5))`,
-      [t.id, v.id(qid), paid, t.kind, p.exam_id],
+      `SELECT q.answer,q.explanation FROM mock_questions q JOIN study_task_questions l ON l.question_id=q.id WHERE l.task_id=$1 AND q.id=$2 AND q.active AND q.review_status='published' AND ($3 OR q.access_tier='free') AND ($4 <> 'pyq' OR EXISTS(SELECT 1 FROM study_pyq_metadata py WHERE py.question_id=q.id AND py.verification='verified' AND py.exam_id=$5)) AND (NOT $6 OR (q.reviewed_at IS NOT NULL AND EXISTS(SELECT 1 FROM mock_topics mt WHERE mt.id=q.topic_id AND mt.active) AND ($3 OR NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))))`,
+      [t.id, v.id(qid), paid, t.kind, p.exam_id,t.kind==='quiz'&&!t.mock_id],
     );
     v.integer(input?.answer, "Answer", 0, 3);
     return { ...q, correct: q.answer === input.answer };
@@ -632,7 +643,15 @@ function createService(db = database, books = require("./ebooks.service")) {
       const task = tid
         ? await update("study_tasks", tid, d, c)
         : await insert("study_tasks", { ...d, plan_id: pid }, c);
-      const qids = raw.question_ids ?? [];
+      let qids = raw.question_ids ?? [];
+      if(raw.drill_bank_topic){
+        if(d.kind!=="quiz"||d.mock_id||!d.topic_id)throw v.fail("A topic drill needs a syllabus topic, quiz task, and no linked mock");
+        const count=v.integer(raw.drill_count,"Question count",1,200), tagged=raw.drill_bank_topic==="__syllabus__", bank=tagged?d.topic_id:v.slug(raw.drill_bank_topic);
+        const free=d.preview||p.access_policy==='free';
+        const candidates=await rows(`SELECT q.id FROM mock_questions q JOIN mock_topics mt ON mt.id=q.topic_id WHERE ${tagged?'EXISTS(SELECT 1 FROM study_question_topics st WHERE st.question_id=q.id AND st.topic_id=$1::uuid)':'q.topic_id=$1'} AND mt.active AND q.active AND q.review_status='published' AND q.reviewed_at IS NOT NULL AND (NOT $2 OR (q.access_tier='free' AND NOT EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int))) ORDER BY q.topic_id,q.position LIMIT $3`,[bank,free,count],c);
+        if(candidates.length!==count)throw v.fail(`${candidates.length} of ${count} eligible questions available. Choose fewer questions or review the bank topic.`,409);
+        qids=candidates.map(q=>q.id);
+      }
       if (!Array.isArray(qids) || qids.length > 200)
         throw v.fail("Maximum 200 linked questions");
       await c.query("DELETE FROM study_task_questions WHERE task_id=$1", [
@@ -717,7 +736,7 @@ function createService(db = database, books = require("./ebooks.service")) {
     const mockMap = new Map(mocks.map(m => [m.id, m]));
     const validMocks = new Map();
     for (const m of mocks) validMocks.set(m.id, m.active && !!(await require("./mocks.service").findMock(m.id)));
-    const questions = await rows("SELECT l.task_id,q.id,q.active,q.review_status,q.access_tier,py.verification,py.exam_id AS pyq_exam_id FROM study_task_questions l JOIN study_tasks t ON t.id=l.task_id JOIN mock_questions q ON q.id=l.question_id LEFT JOIN study_pyq_metadata py ON py.question_id=q.id WHERE t.plan_id=$1", [p.id], c);
+    const questions = await rows("SELECT l.task_id,q.id,q.active,q.review_status,q.access_tier,q.reviewed_at,EXISTS(SELECT 1 FROM mock_topics mt WHERE mt.id=q.topic_id AND mt.active) AS topic_active,EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int) AS reserved,py.verification,py.exam_id AS pyq_exam_id FROM study_task_questions l JOIN study_tasks t ON t.id=l.task_id JOIN mock_questions q ON q.id=l.question_id LEFT JOIN study_pyq_metadata py ON py.question_id=q.id WHERE t.plan_id=$1", [p.id], c);
     const byTask = new Map();
     for (const q of questions) {
       if (!byTask.has(q.task_id)) byTask.set(q.task_id, []);
@@ -734,11 +753,12 @@ function createService(db = database, books = require("./ebooks.service")) {
         const m = mockMap.get(t.mock_id);
         if (!validMocks.get(t.mock_id)) add("mocks", "Linked mock " + (m?.name || t.mock_id) + " is not available in the published catalogue. Review it in the existing mock editor or replace the link.", t);
         if (m && free && m.tier !== "free") add("mocks", "Free tasks cannot link premium mocks.", t);
-      } else if (["mock","quiz"].includes(t.kind)) add("mocks", "Quiz/mock task requires an existing mock.", t);
+      } else if (t.kind==="mock"||(t.kind==="quiz"&&!(byTask.get(t.id)||[]).length)) add("mocks", "Mock tasks need an existing mock; quiz tasks need a mock or linked practice questions.", t);
       const qs = byTask.get(t.id) || [];
       if (t.kind === "pyq" && !qs.length) add("questions", "PYQ task requires linked questions.", t);
       if (qs.some(q => !q.active || q.review_status !== "published")) add("questions", "Linked questions must be published and active.", t);
       if (free && qs.some(q => q.access_tier !== "free")) add("questions", "Preview questions must be Free.", t);
+      if(t.kind==="quiz"&&!t.mock_id&&qs.some(q=>!q.reviewed_at||!q.topic_active||(free&&q.reserved)))add("questions","Topic drill questions must be reviewed, have active source topics and (for Free tasks) not be reserved by Pro definitions.",t);
       if (t.kind === "pyq" && qs.some(q => q.verification !== "verified" || q.pyq_exam_id !== p.exam_id)) add("questions", "PYQ provenance must be verified before publication.", t);
     }
     const labels = {edition:"Draft edition",exam:"Exam review",syllabus:"Official syllabus",topics:"Topic hierarchy",days:"Daily tasks",resources:"Resources and PDF permissions",mocks:"Mock availability",questions:"Question and PYQ permissions"};
@@ -853,6 +873,22 @@ function createService(db = database, books = require("./ebooks.service")) {
       return n;
     });
   }
+  async function questionTags(user, topicId) {
+    admin(user);
+    return rows("SELECT question_id FROM study_question_topics WHERE topic_id=$1 ORDER BY question_id",[v.id(topicId)]);
+  }
+  async function tagQuestions(user, input) {
+    const actor=admin(user), topicId=v.id(input?.topicId);
+    if(!Array.isArray(input?.questionIds)||!input.questionIds.length||input.questionIds.length>200)throw v.fail("Choose 1–200 questions");
+    const ids=[...new Set(input.questionIds.map(v.id))];
+    return tx(async c=>{
+      await one("SELECT id FROM study_topics WHERE id=$1 AND status<>'archived'",[topicId],c);
+      const found=await rows("SELECT id FROM mock_questions WHERE id=ANY($1::uuid[])",[ids],c);
+      if(found.length!==ids.length)throw v.fail("A selected question no longer exists",409);
+      const result=await c.query("INSERT INTO study_question_topics(question_id,topic_id,tagged_by) SELECT unnest($1::uuid[]),$2,$3 ON CONFLICT DO NOTHING",[ids,topicId,actor]);
+      return {tagged:result.rowCount,alreadyTagged:ids.length-result.rowCount};
+    });
+  }
   async function questionSearch(user, topicId) {
     admin(user);
     return rows(
@@ -909,6 +945,8 @@ function createService(db = database, books = require("./ebooks.service")) {
     archive,
     clone,
     questionSearch,
+    questionTags,
+    tagQuestions,
     pyqLink,
   };
 }

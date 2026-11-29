@@ -364,12 +364,12 @@ function StudyContent({
                   {t.mock_id && !previewId && (
                     <Link
                       className="my-3 inline-block text-sm underline"
-                      href={`/exampro?test=${encodeURIComponent(t.mock_id)}`}
+                      href={`/india-mocks/${encodeURIComponent(t.mock_id)}?${new URLSearchParams({studyPlan:slug||'',studyTask:t.id,studyDay:String(daily.day)}).toString()}`}
                     >
                       Open assigned mock / quiz
                     </Link>
                   )}
-                  {t.questions.map((q) => (
+                  {t.kind==='quiz'&&!t.mock_id&&t.questions.length>0?<TopicDrill key={t.id} questions={t.questions} slug={slug||''} taskId={t.id} preview={!!previewId} canComplete={!!plan.progress&&plan.access} onComplete={()=>setVersion(v=>v+1)}/>:t.questions.map((q) => (
                     <Question
                       key={q.id}
                       q={q}
@@ -377,7 +377,8 @@ function StudyContent({
                       preview={!!previewId}
                     />
                   ))}
-                  {!previewId && plan.progress && plan.access && (
+                  {!previewId && plan.progress && plan.access && (t.mock_id||(t.kind==="quiz"&&t.questions.length>0))&&<p className="mt-4 text-sm font-semibold" role="status">{plan.progress.completions.some(c=>c.task_id===t.id)?"Task completed":"Submit the assigned practice to complete this task."}</p>}
+                  {!previewId && plan.progress && plan.access && !t.mock_id && !(t.kind==="quiz"&&t.questions.length>0) && (
                     <label className="mt-4 flex min-h-11 items-center gap-3 text-sm font-semibold">
                       <input
                         type="checkbox"
@@ -421,10 +422,12 @@ function Question({
   q,
   path,
   preview,
+  onAnswered,
 }: {
   q: StudyQuestion;
   path: string;
   preview: boolean;
+  onAnswered?:(answer:number)=>void;
 }) {
   const [answer, setAnswer] = useState<number | null>(null),
     [result, setResult] = useState<{
@@ -459,6 +462,7 @@ function Question({
           setBusy(true);
           try {
             setResult(await study(path, "POST", { answer }));
+            if(answer!==null)onAnswered?.(answer);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Unable to check answer");
           } finally {
@@ -570,4 +574,9 @@ function StudyCatalogueView({ catalogue }: { catalogue: StudyCatalogue }) {
       </section>
     </div>
   );
+}
+
+function TopicDrill({questions,slug,taskId,preview,canComplete,onComplete}:{questions:StudyQuestion[];slug:string;taskId:string;preview:boolean;canComplete:boolean;onComplete:()=>void}){
+ const [answers,setAnswers]=useState<Record<string,number>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ return <section className="space-y-2" aria-label="Topic drill">{questions.map(q=><Question key={q.id} q={q} path={`/${slug}/tasks/${taskId}/questions/${q.id}/answer`} preview={preview} onAnswered={answer=>setAnswers(old=>({...old,[q.id]:answer}))}/>)}{!preview&&canComplete&&<Button disabled={busy||questions.some(q=>answers[q.id]===undefined)} onClick={async()=>{setBusy(true);setMessage('');try{await study(`/${slug}/tasks/${taskId}/complete`,'PUT',{completed:true,answers});setMessage('Topic drill submitted and task completed.');onComplete();}catch(e){setMessage(e instanceof Error?e.message:'Unable to save completion');}finally{setBusy(false);}}}>Submit topic drill</Button>}{message&&<p role="status">{message}</p>}</section>;
 }

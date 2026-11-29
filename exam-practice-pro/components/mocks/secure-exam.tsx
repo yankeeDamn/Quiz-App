@@ -43,8 +43,10 @@ function TranslatedReview({q,index}:{q:Review;index:number}) {
   </article>;
 }
 
-export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:string;draftMode?:boolean;betaMode?:boolean}) {
+type StudyContext={slug:string;taskId:string;day:number};
+export function SecureExam({testId,draftMode=false,betaMode=false,studyContext}:{testId:string;draftMode?:boolean;betaMode?:boolean;studyContext?:StudyContext}) {
  const {data:session,status} = useSession();
+ const callbackPath=studyContext&&!draftMode&&!betaMode?`/india-mocks/${encodeURIComponent(testId)}?${new URLSearchParams({studyPlan:studyContext.slug,studyTask:studyContext.taskId,studyDay:String(studyContext.day)})}`:(betaMode?'/exampro/beta/mock-01':(draftMode?'/admin/draft-test/':'/india-mocks/')+testId);
  const attemptStartUrl = betaMode ? '/api/v1/beta/attempt' : draftMode ? `/api/v1/admin/tests/${testId}/draft-attempt` : '/api/v1/exam-attempts/start';
  const attemptBase = useCallback((id:string) => betaMode ? `/api/v1/beta/attempts/${id}` : draftMode ? `/api/v1/admin/draft-attempts/${id}` : `/api/v1/exam-attempts/${id}`,[betaMode,draftMode]);
  const [attempt,setAttempt] = useState<Attempt|null>(null);
@@ -170,7 +172,7 @@ export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:strin
  useEffect(()=>{ if(attempt && !attempt.submittedAt) headingRef.current?.focus(); },[current,attempt]);
 
  if(status==='loading')return <p className="p-6" aria-busy="true">Checking sign-in…</p>;
- if(status!=='authenticated'||!session?.user?.email)return <section className="rounded-xl border p-6"><h1 className="text-xl font-bold">Sign in to take a scored exam</h1><p className="mt-2 text-sm text-muted-foreground">Guest practice is available, but scored exams require a verified Google or GitHub account to sync results across devices.</p><Button className="mt-4" asChild><Link href={`/auth/signin?callbackUrl=${encodeURIComponent((betaMode?'/exampro/beta/mock-01':(draftMode?'/admin/draft-test/':'/india-mocks/')+testId))}`}>Sign in</Link></Button></section>;
+ if(status!=='authenticated'||!session?.user?.email)return <section className="rounded-xl border p-6"><h1 className="text-xl font-bold">Sign in to take a scored exam</h1><p className="mt-2 text-sm text-muted-foreground">Guest practice is available, but scored exams require a verified Google or GitHub account to sync results across devices.</p><Button className="mt-4" asChild><Link href={`/auth/signin?callbackUrl=${encodeURIComponent(callbackPath)}`}>Sign in</Link></Button></section>;
  if(error&&!attempt)return <div className="space-y-3 rounded-lg border p-5" role="alert"><h1 className="font-semibold">{draftMode?'Private draft test could not start':'Exam could not start'}</h1><p>{error}</p><p className="text-sm text-muted-foreground">{draftMode&&startErrorStatus===409?'Open the mock’s Publication checklist in Admin to check source ranges, missing or retired questions. Private testing does not require source topics to be inactive and does not publish anything.':startErrorStatus===401||startErrorStatus===403?'Check that you are signed in with the account authorized for this exam.':startErrorStatus===404?'Return to the catalogue or Admin to check whether this test is available and private staging testing is enabled.':'Check the API connection and database availability, then try again.'}</p><div className="flex flex-wrap gap-2"><Button onClick={()=>{setError('');setStartErrorStatus(undefined);setRetry(n=>n+1);}}>Try again</Button>{draftMode&&<Button variant="outline" asChild><Link href="/admin">Back to Admin</Link></Button>}</div></div>;
  if(!attempt)return <p className="p-6" aria-busy="true">Starting or recovering your saved exam…</p>;
  if(attempt.submittedAt&&attempt.result)return <section className="space-y-6">
@@ -179,6 +181,7 @@ export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:strin
       <h2 className="text-xl font-bold">Answer review</h2>{!draftMode&&!betaMode&&<ShareTestButtons testId={testId} title={attempt.title} compact/>}
     </div>
    {!draftMode&&!betaMode&&<><SponsoredSlot slot="RESULT_SCREEN_OFFER" completed/><ContextualResourceCard topic={attempt.title} completed/><SafeAdSense completed/></>}
+   {!draftMode&&!betaMode&&studyContext&&<StudyCompletion context={studyContext} attemptId={attempt.id}/>}
    {attempt.result.review.map((q,i)=><TranslatedReview key={q.id} q={q} index={i}/> )}
  </section>;
  const questions=attempt.test.questions;
@@ -248,4 +251,11 @@ export function SecureExam({testId,draftMode=false,betaMode=false}:{testId:strin
    <Button disabled={busy} onClick={()=>void submit()}>{busy?t('saving'):t('submit')}</Button>
    <p className="text-xs text-muted-foreground">This is a server-timed exam. Refresh recovers saved answers. {sectionMinutes!==null?'Sections advance automatically after '+sectionMinutes+' minutes and earlier sections cannot be edited.':'The original overall deadline stays the same.'} Answers and explanations appear only after submission.</p>
  </section>;
+}
+
+function StudyCompletion({context,attemptId}:{context:StudyContext;attemptId:string}){
+ const [state,setState]=useState<{ok:boolean;message:string}|null>(null),[retry,setRetry]=useState(0);
+ const {slug,taskId,day}=context;
+ useEffect(()=>{let cancelled=false;void api(`/api/v1/study-plans/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(taskId)}/complete`,{method:'PUT',body:{completed:true,attemptId}}).then(r=>{if(!cancelled)setState({ok:r.success,message:r.success?'Study plan task completed.':r.error?.message||'Could not save study progress.'});}).catch(()=>{if(!cancelled)setState({ok:false,message:'Could not save study progress.'});});return()=>{cancelled=true;};},[slug,taskId,attemptId,retry]);
+ return <section className="space-y-2 rounded-xl border p-4"><p role="status">{state?.message||'Saving study plan progress…'}</p>{state&&!state.ok&&<Button type="button" variant="outline" onClick={()=>{setState(null);setRetry(n=>n+1);}}>Retry study completion</Button>}<Button asChild variant="outline"><Link href={`/study-plans/${slug}/day/${day}`}>Return to study plan</Link></Button></section>;
 }

@@ -375,6 +375,21 @@ router.get('/cashfree/sandbox-audit',requireHumanReviewer,wrap(async(req,res)=>{
 
 router.get('/tests', wrap(async (_req, res) => ok(res, { tests: await content.listTests() })));
 
+router.post('/tests/:id/assign-questions',requireHumanReviewer,wrap(async(req,res)=>{
+  const result=await content.assignQuestionsToDraft(req.params.id,req.body?.sectionIndex,req.body?.questionIds);
+  return result.ok?ok(res,result.value):bad(res,result.error,409);
+}));
+router.post('/tests/:id/publish-reviewed-questions',requireHumanReviewer,wrap(async(req,res)=>{
+  const definition=(await content.listTests()).find(t=>t.id===req.params.id);
+  if(!definition)return bad(res,'Mock not found',404);
+  const parts=definition.sections.flatMap(s=>s.parts),ids=[...new Set(parts.map(p=>p.topic))];
+  const {rows}=await require('../config/database').query("SELECT id,topic_id,position,question,options,answer,explanation,difficulty,active,review_status,reviewed_at,access_tier FROM mock_questions WHERE topic_id=ANY($1::text[])",[ids]);
+  const workflow=require('../services/question-workflow.service');
+  const selected=rows.filter(q=>parts.some(p=>p.topic===q.topic_id&&q.position>=p.from&&q.position<p.to));
+  let published=0,skipped=0;const failed=[];
+  for(const q of selected){if(!q.active||q.review_status!=='reviewed'||!q.reviewed_at||(definition.tier==='free'&&q.access_tier!=='free')){skipped++;continue;}try{await workflow.apply(q.id,{action:'publish',revision:workflow.revision(q)},req.admin.email);published++;}catch(e){failed.push(q.id+': '+e.message);}}
+  return ok(res,{published,skipped,failed});
+}));
 router.get('/tests/publication-candidates', requireHumanReviewer, wrap(async(_req,res)=>ok(res,await require('../services/admin-command-center.service').candidates())));
 router.delete('/tests/:id', requireHumanReviewer, wrap(async(req,res)=>{
   if(!SLUG.test(req.params.id))return bad(res,'Bad test id');
