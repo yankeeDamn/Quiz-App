@@ -51,6 +51,18 @@ test('sales availability fails closed without schema, live approval or isolated 
   process.env.MONETIZATION_LIVE_PAYMENTS_ENABLED = 'true';
   assert.equal(await pay.availability(), 'production');
 });
+test('staging rejects live Cashfree even with live checkout explicitly enabled', async () => {
+  config();
+  process.env.MONETIZATION_CASHFREE_MODE = 'production';
+  process.env.MONETIZATION_LIVE_PAYMENTS_ENABLED = 'true';
+  process.env.APP_ENV = 'staging';
+  assert.throws(() => pay.providerSettings(), /forbidden in staging/);
+  assert.throws(() => pay.checkoutSettings(), /forbidden in staging/);
+  assert.equal(await pay.availability(), null);
+  process.env.APP_ENV = 'production';
+  process.env.EXAMPRO_ENV = 'staging';
+  assert.throws(() => pay.providerSettings(), /forbidden in staging/);
+});
 test('raw-body signature rejects whitespace tampering, parsed JSON and malformed headers; sales switch does not block delayed webhooks', () => {
   config();
   process.env.MONETIZATION_ENABLED = 'false';

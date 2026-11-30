@@ -25,6 +25,10 @@ function providerSettings() {
   ) {
     throw m.fail('Sandbox payments require an isolated test environment', 503);
   }
+  // A misconfigured live key/flag must never enable real payments on staging.
+  if (mode === 'production' && (process.env.APP_ENV === 'staging' || process.env.EXAMPRO_ENV === 'staging')) {
+    throw m.fail('Live Cashfree is forbidden in staging', 503);
+  }
   return {
     mode,
     base:
