@@ -64,15 +64,9 @@ function planAppend(target, sectionIndex, ids, rows, checkQuestion, revision) {
     before,after:before+questions.length,minutes:target.minutes,questions,
     warning:'Unverified production snapshot; revalidate on the production server before any future publication.'};
 }
-async function manifest(id) {
-  if(status().environment!=='production')throw fail('Production manifest export is only available in explicitly configured production.',404);
-  if(!SLUG.test(id))throw fail('Invalid mock ID.',400);
-  const db=require('../config/database');
+async function snapshot(client,id) {
   const content=require('./content.service');
   const workflow=require('./question-workflow.service');
-  const client=await db.getClient();
-  try {
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const {rows:[row]}=await client.query('SELECT * FROM mock_tests WHERE id=$1 AND active AND tier=$2',[id,'premium']);
     if(!row||isFullCglMock(row))throw fail('Only existing live, non-full-length-SSC Pro mocks are supported.');
     const raw=row.sections;
@@ -95,6 +89,17 @@ async function manifest(id) {
       revision:digest([row.id,checked.value,selected.map(q=>[q.id,q.topic_id,q.position,workflow.revision(q)])]),
       questionIds:selected.map(q=>q.id),stemHashes:selected.map(q=>stemHash(q.question))};
     validateTarget(result);
+    return {manifest:result, definition:{...checked.value,id:row.id}, sections:raw};
+
+}
+async function manifest(id) {
+  if(status().environment!=='production')throw fail('Production manifest export is only available in explicitly configured production.',404);
+  if(!SLUG.test(id))throw fail('Invalid mock ID.',400);
+  const db=require('../config/database');
+  const client=await db.getClient();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const {manifest:result}=await snapshot(client,id);
     await client.query('COMMIT');
     return result;
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
@@ -110,4 +115,4 @@ async function preview(input) {
   return planAppend(input.target,input.sectionIndex,ids,rows,require('./content.service').checkQuestion,
     require('./question-workflow.service').revision);
 }
-module.exports={status,manifest,preview,planAppend,stemHash,validateTarget,validateSelection};
+module.exports={status,manifest,preview,planAppend,stemHash,validateTarget,validateSelection,snapshot};
