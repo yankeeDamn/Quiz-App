@@ -191,4 +191,54 @@ async function receive(envelope,db=require('../config/database')){
  await c.query('COMMIT');return {...result,replayed:false};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
-module.exports={digest,source,inspect,receive,importStudy,importEbook,normalizeCurriculum};
+async function history(db=require('../config/database')){
+ return (await db.query("SELECT request_id,kind,source_id,result,created_at FROM content_draft_transfer_events WHERE result->>'status' IN ('draft','admin_only') ORDER BY created_at DESC LIMIT 100")).rows;
+}
+async function status(transferId,actor,db=require('../config/database')){
+ const e=await one(db,"SELECT kind,result FROM content_draft_transfer_events WHERE request_id=$1 AND result->>'status' IN ('draft','admin_only')",[v.id(transferId)]);
+ const id=e.result.targetId,user={email:actor};
+ if(e.kind==='study'){
+  const p=await one(db,'SELECT id,title,status,revision FROM study_plans WHERE id=$1',[id]);
+  const report=await require('./study-plans.service').readiness(user,id);
+  return {kind:e.kind,targetId:id,title:p.title,status:p.status,revision:p.revision,ready:report.ready,checks:report.checks};
+ }
+ const b=await one(db,'SELECT * FROM ebooks WHERE slug=$1 AND NOT archived',[id]);
+ let ready=false,blocker=null;
+ try{require('./ebooks.service').validateBook({...b.document,visibility:'public'},id);ready=b.visibility==='admin_only';}
+ catch(error){blocker=error.message;}
+ return {kind:e.kind,targetId:id,title:b.document.title,status:b.visibility,revision:b.revision,ready,blocker};
+}
+async function publish(envelope,db=require('../config/database')){
+ const input=envelope.data;
+ if(!input||input.acknowledged!==true||!Number.isInteger(input.revision)||input.revision<1)throw fail('Review the production draft and explicitly acknowledge the publication checks.',400);
+ const transferId=v.id(input.transferId);
+ const fingerprint=digest([envelope.actor,envelope.action,input]);
+ const c=await db.getClient();
+ try{
+ await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query("SET LOCAL statement_timeout='20s'");
+ await c.query('LOCK TABLE content_draft_transfer_events IN SHARE ROW EXCLUSIVE MODE');
+ const previous=(await rows(c,'SELECT fingerprint,result FROM content_draft_transfer_events WHERE request_id=$1',[envelope.requestId]))[0];
+ if(previous){if(previous.fingerprint!==fingerprint)throw fail('Request ID was reused with different content.');await c.query('COMMIT');return {...previous.result,replayed:true};}
+ const event=await one(c,"SELECT kind,source_id,result FROM content_draft_transfer_events WHERE request_id=$1 AND result->>'status' IN ('draft','admin_only')",[transferId]);
+ const target=event.result.targetId,user={email:envelope.actor};
+ let result;
+ if(event.kind==='study'){
+  // Original service checks the actual target's review, syllabus and all task dependencies.
+  const saved=await require('./study-plans.service').publishInTransaction(c,user,target,{revision:input.revision,acknowledged:true});
+  result={kind:'study',targetId:target,slug:saved.slug,edition:saved.edition,status:saved.status,revision:saved.revision};
+ }else{
+  const b=await one(c,'SELECT * FROM ebooks WHERE slug=$1 AND NOT archived FOR UPDATE',[target]);
+  if(b.visibility!=='admin_only'||b.revision!==input.revision)throw fail('Production ebook changed or is already visible. Review again.');
+  if(b.document.pdfUrl){
+   const a=await one(c,'SELECT slug,preview_pages,octet_length(preview_bytes) AS preview_size FROM ebook_pdf_assets WHERE slug=$1',[target]);
+   if(!a.preview_size||a.preview_pages!==b.free_preview_pages)throw fail('Protected PDF preview is missing or inconsistent.');
+  }
+  const saved=await require('./ebooks.service').updateVisibilityInTransaction(c,target,{revision:input.revision,visibility:'public'},user);
+  result={kind:'ebook',targetId:target,status:saved.visibility,revision:saved.revision};
+ }
+ result.transferId=transferId;
+ await c.query('INSERT INTO content_draft_transfer_events(request_id,actor,kind,source_id,fingerprint,result) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[envelope.requestId,envelope.actor,event.kind,event.source_id,fingerprint,JSON.stringify(result)]);
+ await c.query('COMMIT');return {...result,replayed:false};
+ }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
+}
+module.exports={digest,source,inspect,receive,importStudy,importEbook,normalizeCurriculum,history,status,publish};
