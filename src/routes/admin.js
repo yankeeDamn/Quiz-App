@@ -373,6 +373,12 @@ router.get('/cashfree/sandbox-audit',requireHumanReviewer,wrap(async(req,res)=>{
 
 // ── Mock tests ─────────────────────────────────────────
 
+// Content promotion preflight: human-only, read-only, no production write path.
+const promotion = require('../services/content-promotion-preflight.service');
+router.get('/content-promotion/status', requireHumanReviewer, (_req,res)=>ok(res,promotion.status()));
+router.get('/content-promotion/manifest/:id', requireHumanReviewer, wrap(async(req,res)=>ok(res,await promotion.manifest(req.params.id))));
+router.post('/content-promotion/preview', requireHumanReviewer, wrap(async(req,res)=>ok(res,await promotion.preview(req.body))));
+
 router.get('/tests', wrap(async (_req, res) => ok(res, { tests: await content.listTests() })));
 
 router.post('/tests/:id/assign-questions',requireHumanReviewer,wrap(async(req,res)=>{
