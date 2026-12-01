@@ -823,6 +823,8 @@ function createService(db = database, books = require("./ebooks.service")) {
       return result;
   }
   async function publish(user, pid, input) {
+    admin(user);
+    if (input?.acknowledged !== true) throw v.fail("Confirm syllabus, content, rights and preview review before publishing");
     return tx(c => publishInTransaction(c, user, pid, input));
   }
   async function archive(user, pid) {
