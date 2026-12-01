@@ -5,12 +5,16 @@ import { admin, type AdminQuestion, type AdminTest, type AdminTopic } from '@/li
 import { Button } from '@/components/ui/button';
 import { card, input } from './ui';
 import { ContentPromotionInventory } from './content-promotion-inventory';
+import { ProductionReleaseHistory } from './production-release-history';
 
 type Status = {environment:'production'|'staging'|'unconfigured';mode:'preview-only';canPublish:boolean};
 type Preview = {targetId:string;targetRevision:string;sectionIndex:number;targetName:string;sectionName:string;before:number;after:number;minutes:number;canPublish:false;warning:string;questions:{id:string;question:string;revision:string}[]};
 
-export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topics:AdminTopic[]}) {
-  const [status,setStatus]=useState<Status|null>(null);
+export function ContentPromotionPreflight({tests,topics,expectedEnvironment}:{tests:AdminTest[];topics:AdminTopic[];expectedEnvironment:string}) {
+  const [reportedStatus,setStatus]=useState<Status|null>(null);
+  const mismatch=!!reportedStatus && reportedStatus.environment!=='unconfigured' && ['staging','production'].includes(expectedEnvironment) && reportedStatus.environment!==expectedEnvironment;
+  // UI is advisory; the backend still enforces all authorization and write gates.
+  const status=reportedStatus ? {...reportedStatus,canPublish:reportedStatus.canPublish===true&&reportedStatus.environment==='staging'&&expectedEnvironment==='staging'} : null;
   const [statusError,setStatusError]=useState('');
   const [statusAttempt,setStatusAttempt]=useState(0);
   const [error,setError]=useState('');
@@ -69,12 +73,12 @@ export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topi
     });
     return ()=>{alive=false;};
   },[statusAttempt]);
-  if(!status||status.environment==='unconfigured')return (
+  if(!status||status.environment==='unconfigured'||mismatch)return (
     <section className={card+' space-y-3'} aria-label="Content promotion preflight">
       <h2 className="text-lg font-bold">Content Sync &amp; Publishing Center</h2>
       <p className="text-sm font-medium">Production writes disabled</p>
       <p className="text-sm text-muted-foreground" role={statusError?'alert':'status'}>
-        {statusError?'Cannot verify the publishing service: '+statusError:status?.environment==='unconfigured'?'The backend environment is not explicitly configured. Set EXAMPRO_ENV to the correct environment on the backend before using this service.':'Checking publishing service configuration…'}
+        {mismatch?'Frontend and backend environment labels disagree. Publishing controls are unavailable.':statusError?'Cannot verify the publishing service: '+statusError:status?.environment==='unconfigured'?'The backend environment is not explicitly configured. Set EXAMPRO_ENV to the correct environment on the backend before using this service.':'Checking publishing service configuration…'}
       </p>
       <Button type="button" variant="outline" onClick={()=>{setStatus(null);setStatusError('');setStatusAttempt(n=>n+1);}}>Retry status check</Button>
     </section>
@@ -106,7 +110,7 @@ export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topi
     }finally{setBusy(false);}
   };
   return <><section className={card+' space-y-4'} aria-label="Content promotion preflight">
-    <div><h2 className="text-lg font-bold">Content Sync &amp; Publishing Center</h2>
+    <div><h2 className="text-lg font-bold">{production?'Production mock manifests':'Content Sync & Publishing Center'}</h2>
       <p className="mt-1 text-sm font-medium">{status.canPublish?'Controlled production publishing':'Preview only'} · {production?'Production':'Staging'}{!status.canPublish?' · Production writes disabled':''}</p>
       <p className="mt-2 text-sm text-muted-foreground">Compare additions to an existing Pro mock without changing its live definition, students or purchases. Full-length SSC CGL mocks retain their separate review workflow.</p></div>
     {production?<div className="grid gap-3">
@@ -133,5 +137,5 @@ export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topi
     {published&&<p role="status" className="text-sm font-medium">{published}</p>}
     {status.canPublish&&<div className="space-y-2 border-t pt-4"><Button type="button" variant="outline" disabled={busy} onClick={()=>void execute('history')}>Load production audit history</Button>{events.map(event=><div key={event.request_id} className="space-y-1 rounded-lg border p-3 text-sm"><strong>{event.target_id} · {event.action}</strong><p>{event.result.before} → {event.result.after} questions · {event.created_at}</p><p className="break-all text-xs text-muted-foreground">{event.request_id}</p>{event.action==='append'&&!events.some(e=>e.source_id===event.request_id)&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void execute('rollback',event.request_id,event.result.revision)}>Rollback this update</Button>}</div>)}</div>}
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-  </section><ContentPromotionInventory canCompare={status.canPublish}/></>;
+  </section>{production?<ProductionReleaseHistory/>:<ContentPromotionInventory canCompare={status.canPublish}/>}</>;
 }

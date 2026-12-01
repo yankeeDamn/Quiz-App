@@ -381,6 +381,7 @@ router.get('/cashfree/sandbox-audit',requireHumanReviewer,wrap(async(req,res)=>{
 const promotion = require('../services/content-promotion-preflight.service');
 router.get('/content-promotion/status', requireHumanReviewer, (req,res)=>ok(res,{...promotion.status(),canPublish:publisher.gate().side==='staging'&&publisher.gate().enabled&&publisher.allowedActor(req.admin.email)}));
 router.post('/content-promotion/publish', requireHumanReviewer, wrap(async(req,res)=>ok(res,await publisher.send(req.body,req.admin.email))));
+router.get('/content-promotion/release-history', requireHumanReviewer, wrap(async(_req,res)=>ok(res,await require('../services/content-promotion-release-history.service').releaseHistory())));
 router.get('/content-promotion/history', requireHumanReviewer, wrap(async(_req,res)=>ok(res,{events:await publisher.history()})));
 router.post('/content-promotion/inspect-draft', requireHumanReviewer, wrap(async(req,res)=>{
  if(publisher.gate().side!=='staging')return bad(res,'Draft inspection is staging-only.',404);
