@@ -10,7 +10,12 @@ const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex'
 function gate(env=process.env){
  const secret=env.CONTENT_PROMOTION_SECRET||'';
  const side=env.EXAMPRO_ENV;
- const enabled=secret.length>=48 && (side==='staging'?env.CONTENT_PROMOTION_SEND==='true':side==='production'&&env.CONTENT_PROMOTION_RECEIVE==='true');
+ let dbHost='';
+ try{const u=new URL(env.DATABASE_URL||'');if(['postgres:','postgresql:'].includes(u.protocol))dbHost=u.hostname;}catch{}
+ const expected=env.CONTENT_PROMOTION_EXPECTED_DB_HOST||'',peer=env.CONTENT_PROMOTION_PEER_DB_HOST||'';
+ const distinct=expected&&peer&&expected.replace('-pooler.','.')!==peer.replace('-pooler.','.');
+ const enabled=secret.length>=48&&distinct&&dbHost===expected&&
+   (side==='staging'?env.CONTENT_PROMOTION_SEND==='true':side==='production'&&env.CONTENT_PROMOTION_RECEIVE==='true');
  return {side,enabled:!!enabled};
 }
 function allowedActor(actor,env=process.env){
