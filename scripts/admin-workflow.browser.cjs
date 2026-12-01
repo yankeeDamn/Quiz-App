@@ -50,6 +50,8 @@ async function intercept(route){
   }
   if(p==='/admin/catalogue')return reply({success:true,data:{tests:[{...liveMock,kind:'mock',isPro:false}]}});
   if(p==='/admin/topics')return reply({success:true,data:{topics:topicRows()}});
+  if(p==='/admin/content-promotion/status')return reply({success:true,data:{environment:'staging',mode:'preview-only',canPublish:false}});
+  if(p==='/admin/content-promotion/inventory')return reply({success:true,data:{available:{study:true,ebooks:true},plans:[],ebooks:[],mode:'inventory-only',canPublish:false}});
   if(p==='/admin/draft-testing/status')return reply({success:true,data:{enabled:true}});
   if(p==='/admin/tests/bank1/publication-checklist')return reply({success:true,data:checklist()});
   if(p==='/admin/topics/computer/questions')return reply({success:true,data:{questions}});
@@ -97,6 +99,14 @@ async function intercept(route){
   await page.waitForURL('**/admin/mocks');
   const manager=page.getByRole('region',{name:'Mock definitions manager',exact:true});
   await manager.getByText('13 of 13 definitions',{exact:true}).waitFor();
+  const promotion=page.getByRole('region',{name:'Content promotion preflight'});
+  await promotion.getByText('Preview only · Staging · Production writes disabled',{exact:true}).waitFor();
+  assert.equal(await promotion.getByRole('button',{name:'Publish reviewed additions to production'}).count(),0);
+  const inventory=page.getByRole('region',{name:'Study and ebook promotion inventory'});
+  await inventory.getByRole('button',{name:'Inspect local content'}).click();
+  await inventory.getByRole('heading',{name:'Ebooks (0)',exact:true}).waitFor();
+  assert.equal(await inventory.getByRole('button',{name:'Compare production metadata'}).count(),0);
+
   assert.equal(await manager.getByRole('button',{name:'Next mock page',exact:true}).isDisabled(),false);
   await manager.getByRole('button',{name:'Next mock page',exact:true}).click();
   await manager.getByText('11–13 of 13',{exact:true}).waitFor();

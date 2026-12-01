@@ -738,12 +738,11 @@ function createEbooksService(db = database, clock = Date.now) {
   }
 
   /** Visibility is a publication state, distinct from Free/Pro pricing. */
-  async function updateVisibility(slug, input, user) {
+  async function updateVisibilityInTransaction(client, slug, input, user) {
     if (!isOwnerAdmin(user))
       fail("Only the owner admin can publish or change ebook visibility.", 403);
     if (!input || !["admin_only", "invite_only", "public"].includes(input.visibility))
       fail("Choose a valid ebook visibility.");
-    return transaction(async (client) => {
       const { row, rights } = await read(slug, user, client, true);
       if (!Number.isInteger(input.revision) || input.revision !== row.revision)
         fail("This ebook changed elsewhere. Reload before changing visibility.", 409, "EBOOK_CONFLICT");
@@ -766,7 +765,11 @@ function createEbooksService(db = database, clock = Date.now) {
         })],
       )).rows[0];
       return present(saved, rights);
-    });
+  }
+  async function updateVisibility(slug, input, user) {
+    if (!isOwnerAdmin(user)) fail("Only the owner admin can publish or change ebook visibility.", 403);
+    if (!input || !["admin_only", "invite_only", "public"].includes(input.visibility)) fail("Choose a valid ebook visibility.");
+    return transaction(client => updateVisibilityInTransaction(client, slug, input, user));
   }
 
   async function practice(slug, user) {
@@ -1128,6 +1131,7 @@ function createEbooksService(db = database, clock = Date.now) {
     adminGet,
     updateAccess,
     updateVisibility,
+    updateVisibilityInTransaction,
     get,
     save,
     practice,
