@@ -15,6 +15,8 @@ export function ContentPromotionInventory({canCompare}:{canCompare:boolean}){
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const [selection,setSelection]=useState<{kind:'study'|'ebook';sourceId:string;title:string;revision:string;days:number;tasks:number;hasPdf:boolean}|null>(null);
+ const [history,setHistory]=useState<{request_id:string;kind:string;source_id:string;result:{targetId:string;status:string;edition?:number};created_at:string}[]>([]);
+ const [review,setReview]=useState<{transferId:string;targetId:string;title:string;status:string;revision:number;ready:boolean;blocker?:string;checks?:{label:string;passed:boolean;issues:{message:string}[]}[]}|null>(null);
  const retry=useRef<{key:string;id:string}|null>(null);
  const inspect=async(kind:'study'|'ebook',sourceId:string)=>{
   setBusy(true);setError('');setNotice('');setSelection(null);
@@ -27,8 +29,28 @@ export function ContentPromotionInventory({canCompare}:{canCompare:boolean}){
   const key=JSON.stringify(body),requestId=retry.current?.key===key?retry.current.id:crypto.randomUUID();
   retry.current={key,id:requestId};setBusy(true);setError('');setNotice('');
   try{const r=await admin<{targetId:string;status:string;edition?:number}>('/content-promotion/publish','POST',{...body,requestId});
-   if(r.ok){setNotice('Private production draft created: '+r.data.targetId+(r.data.edition?' · edition '+r.data.edition:'')+'. Review and publish in Production Admin.');setSelection(null);retry.current=null;}
+   if(r.ok){setNotice('Private production draft created: '+r.data.targetId+(r.data.edition?' · edition '+r.data.edition:'')+'. Review in Production Admin, then publish via the existing editor or the transfer history below.');setSelection(null);retry.current=null;}
    else setError(r.message+' Retry the identical request if its outcome is unknown.');
+  }finally{setBusy(false);}
+ };
+ const loadHistory=async()=>{
+  setBusy(true);setError('');
+  try{const r=await admin<{events:typeof history}>('/content-promotion/publish','POST',{action:'draft-history',requestId:crypto.randomUUID()});if(r.ok)setHistory(r.data.events);else setError(r.message);}
+  finally{setBusy(false);}
+ };
+ const inspectProduction=async(transferId:string)=>{
+  setBusy(true);setError('');setReview(null);
+  try{const r=await admin<Omit<NonNullable<typeof review>,'transferId'>>('/content-promotion/publish','POST',{action:'draft-status',transferId,requestId:crypto.randomUUID()});if(r.ok)setReview({...r.data,transferId});else setError(r.message);}
+  finally{setBusy(false);}
+ };
+ const publish=async()=>{
+  if(!review?.ready||busy||!canCompare||!window.confirm('Publish this exact production draft to students? Confirm you reviewed the actual draft in Production Admin, including content, rights, syllabus and access settings.'))return;
+  const body={action:'draft-publish',transferId:review.transferId,revision:review.revision,acknowledged:true,confirmProduction:true};
+  const key=JSON.stringify(body),requestId=retry.current?.key===key?retry.current.id:crypto.randomUUID();
+  retry.current={key,id:requestId};setBusy(true);setError('');setNotice('');
+  try{const r=await admin<{targetId:string;status:string}>('/content-promotion/publish','POST',{...body,requestId});
+   if(r.ok){setNotice('Production publication confirmed: '+r.data.targetId);setReview(null);retry.current=null;}
+   else setError(r.message+' Recheck the production draft before any new request.');
   }finally{setBusy(false);}
  };
  const load=async(remote:boolean)=>{
@@ -42,8 +64,10 @@ export function ContentPromotionInventory({canCompare}:{canCompare:boolean}){
  const ebooks=comparison?.ebooks??local?.ebooks.map(source=>({source,target:null,status:'local-only',canPublish:false as const}))??[];
  return <section className={card+' space-y-3'} aria-label="Study and ebook promotion inventory">
   <h2 className="text-lg font-bold">Study plans, IT certifications &amp; ebooks</h2>
-  <p className="text-sm text-muted-foreground">Inspect dependencies and transfer eligible content as private production drafts. Existing published editions, ebooks, student progress and purchases are not overwritten. Final publication uses the existing Production Admin review workflow.</p>
+  <p className="text-sm text-muted-foreground">Inspect dependencies and transfer eligible content as private production drafts. Existing published editions, ebooks, student progress and purchases are not overwritten. Final publication uses the existing production editorial and access checks, after you review the actual draft.</p>
   <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void load(false)}>Inspect local content</Button>{canCompare&&<Button variant="outline" disabled={busy} onClick={()=>void load(true)}>Compare production metadata</Button>}</div>
+  {canCompare&&<div className="space-y-2 rounded-lg border p-3"><Button variant="outline" disabled={busy} onClick={()=>void loadHistory()}>Load transferred draft history</Button>{history.map(e=><div key={e.request_id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"><span>{e.kind} · {e.result.targetId}{e.result.edition?' · edition '+e.result.edition:''}</span><Button size="sm" variant="outline" disabled={busy} onClick={()=>void inspectProduction(e.request_id)}>Check production draft</Button></div>)}</div>}
+  {review&&<div className="space-y-2 rounded-lg border p-3 text-sm"><strong>{review.title} · {review.status}</strong><p>Production revision {review.revision}. Review the actual draft in Production Admin before publishing.</p>{review.blocker&&<p>{review.blocker}</p>}{review.checks?.filter(c=>!c.passed).map(c=><div key={c.label}><strong>{c.label}</strong>{c.issues.slice(0,3).map((issue,i)=><p key={i}>{issue.message}</p>)}</div>)}<Button disabled={busy||!review.ready} onClick={()=>void publish()}>Publish reviewed production draft</Button></div>}
   {notice&&<p role="status" className="text-sm font-medium">{notice}</p>}
   {selection&&<div className="space-y-2 rounded-lg border p-3 text-sm"><strong>Transfer preview: {selection.title}</strong><p>{selection.kind==='study'?selection.days+' days · '+selection.tasks+' tasks':selection.hasPdf?'Includes protected PDF':'No PDF asset'}</p><p>Production dependencies are rechecked before writing. Existing drafts or ebook slugs may block transfer.</p><div className="flex flex-wrap gap-2"><Button disabled={busy||!canCompare} onClick={()=>void transfer()}>Transfer private draft to production</Button><Button variant="outline" disabled={busy} onClick={()=>setSelection(null)}>Cancel transfer</Button></div></div>}
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
