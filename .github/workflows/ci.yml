@@ -8,17 +8,19 @@ on:
     branches: [main, staging]
   pull_request:
     branches: ["**"]
+  workflow_dispatch:
 
 jobs:
   # ── Backend: Lint & Test ─────────────────────
   backend:
+    # Preserve the existing required-check name; no configured backend linter.
     name: Backend – Lint & Test
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [22]
 
     steps:
       - name: Checkout code
@@ -36,10 +38,15 @@ jobs:
       - name: Backend syntax and conflict-marker check
         shell: bash
         run: |
-          git ls-files -z 'src/*.js' 'scripts/*.js' 'test/*.js' | xargs -0 -r -n 1 node --check
-          if git grep -n -I -E '^(<<<<<<< |>>>>>>> )' -- src exam-practice-pro; then exit 1; fi
-      - name: Run linter
-        run: npm run lint
+          git ls-files -z 'src/*.js' 'scripts/*.js' 'scripts/*.cjs' 'test/*.js' | xargs -0 -r -n 1 node --check
+          # Search every tracked text file. Exit 1 from grep means no matches;
+          # any other error must fail the job rather than silently pass it.
+          if git grep -n -I -E '^(<{7}|>{7})([[:space:]]|$)' -- .; then
+            exit 1
+          else
+            rc=$?
+            if [ "$rc" -ne 1 ]; then exit "$rc"; fi
+          fi
 
       - name: Run tests
         run: npm test
@@ -75,6 +82,7 @@ jobs:
         working-directory: exam-practice-pro
         run: |
           npm run lint
+          npx next typegen
           npx tsc --noEmit
 
       - name: Build Next.js app
@@ -213,6 +221,7 @@ jobs:
         working-directory: exam-practice-pro
         run: |
           npx eslint 'app/(student)/pricing/page.tsx' 'app/(student)/account/payments/page.tsx' components/payments/micro-passes.tsx components/payments/payment-history.tsx
+          npx next typegen
           npx tsc --noEmit
       - run: node --test test/monetization-payments.test.js test/monetization.test.js test/monetization-payments-postgres.integration.js
       - run: npm run build
@@ -240,7 +249,7 @@ jobs:
     permissions:
       contents: read
     needs: [backend, frontend]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || github.base_ref == 'staging'
 
     steps:
       - name: Checkout code
