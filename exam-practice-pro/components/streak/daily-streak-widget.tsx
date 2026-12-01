@@ -1,8 +1,9 @@
 'use client';
 import {useClientReady} from '@/hooks/use-client-ready';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Flame, Clock3, Share2, ShieldCheck, Trophy, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Clock3, Share2, ShieldCheck, Trophy, X, Zap, Check, ArrowRight } from 'lucide-react';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { calculateCompletion, getDailyQuestions, getLocalDateKey, loadStreakState, saveStreakState, type DailyLanguage, type DailyStreakState } from '@/lib/daily-streak';
 
 const COPY = {
@@ -22,6 +23,13 @@ function DailyStreakContent() {
   const [seconds, setSeconds] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
+  const pendingAnswer = useRef<number | null>(null);
+  const launchButton = useRef<HTMLButtonElement>(null);
+  const completedToday = state.lastCompletedDate === getLocalDateKey();
+
+  useEffect(() => () => {
+    if (pendingAnswer.current !== null) window.clearTimeout(pendingAnswer.current);
+  }, []);
   const questions = useMemo(() => getDailyQuestions(getLocalDateKey()), []);
   const copy = COPY[language];
   const question = questions[questionIndex];
@@ -33,16 +41,23 @@ function DailyStreakContent() {
   }, [open, finished, startedAt]);
 
   const start = () => {
-    if (state.lastCompletedDate === getLocalDateKey()) return;
+    if (completedToday) return;
     setQuestionIndex(0); setAnswers([]); setSelected(null); setSeconds(0); setStartedAt(Date.now()); setFinished(false); setOpen(true);
   };
 
+  const close = () => {
+    if (pendingAnswer.current !== null) window.clearTimeout(pendingAnswer.current);
+    pendingAnswer.current = null;
+    setOpen(false);
+  };
+
   const choose = (index: number) => {
-    if (selected !== null) return;
+    if (selected !== null || pendingAnswer.current !== null) return;
     setSelected(index);
     const nextAnswers = [...answers, index];
     setAnswers(nextAnswers);
-    window.setTimeout(() => {
+    pendingAnswer.current = window.setTimeout(() => {
+      pendingAnswer.current = null;
       if (questionIndex === 4) {
         const score = nextAnswers.reduce((total, answer, i) => total + (answer === questions[i].correctIndex ? 1 : 0), 0);
         const elapsed = Math.min(90, Math.max(1, Math.floor((Date.now() - (startedAt ?? Date.now())) / 1000)));
@@ -59,29 +74,70 @@ function DailyStreakContent() {
   };
 
   return (
-    <section id="daily-streak" className="container mx-auto px-4 py-5 sm:py-7" aria-labelledby="daily-streak-title">
-      <div className="relative overflow-hidden rounded-2xl border border-sky-400/25 bg-gradient-to-r from-[#121C30] via-[#14263B] to-[#102D42] text-slate-50 shadow-lg shadow-black/30 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-sky-400/50 before:to-transparent before:content-['']">
-        <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-sky-400/20 bg-sky-400/10 text-sky-400"><Flame className="h-7 w-7" /></span>
-            <div><p className="text-sm font-bold text-sky-400">{state.currentStreak} {copy.streak} <span className="mx-1 text-sky-400">·</span> {copy.best}: {state.bestStreak}d</p><h2 id="daily-streak-title" className="text-lg font-extrabold text-slate-50 sm:text-xl">{copy.title}</h2><p className="mt-1 text-sm text-slate-300">{copy.subtitle}</p></div>
+    <Dialog open={open} onOpenChange={(next) => next ? start() : close()}>
+      <section id="daily-streak" className="container mx-auto px-4 py-4 sm:py-6" aria-labelledby="daily-streak-title">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-sky-400/20 dark:bg-gradient-to-br dark:from-[#111D30] dark:to-[#102538]">
+          <div className="grid min-w-0 gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div className="flex min-w-0 items-start gap-3 sm:items-center">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-700 dark:text-sky-300 sm:h-14 sm:w-14"><Flame aria-hidden="true" className="h-6 w-6 sm:h-7 sm:w-7"/></span>
+              <div className="min-w-0">
+                <p className="mb-1 text-xs font-semibold text-sky-700 dark:text-sky-300 sm:text-sm">{state.currentStreak} {copy.streak} <span aria-hidden="true">·</span> {copy.best}: {state.bestStreak}d</p>
+                <h2 id="daily-streak-title" className="text-base font-bold tracking-tight text-foreground sm:text-xl">{copy.title}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{copy.subtitle}</p>
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-stretch gap-2 sm:flex-nowrap">
+              <label className="sr-only" htmlFor="daily-language">Challenge language</label>
+              <select id="daily-language" value={language} onChange={(e) => setLanguage(e.target.value as DailyLanguage)} className="min-h-11 shrink-0 rounded-xl border border-input bg-background px-3 text-sm text-foreground dark:[color-scheme:dark]"><option value="en">EN</option><option value="hi">हिं</option><option value="bn">বাং</option></select>
+              <DialogTrigger disabled={completedToday} render={<button ref={launchButton} type="button" disabled={completedToday} className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-center text-sm font-semibold leading-snug text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"/>}>
+                {completedToday?<Check aria-hidden="true" className="h-4 w-4 shrink-0"/>:<Zap aria-hidden="true" className="h-4 w-4 shrink-0"/>}
+                <span>{completedToday?copy.done:copy.play}</span>{!completedToday&&<ArrowRight aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block"/>}
+              </DialogTrigger>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="daily-language">Challenge language</label>
-            <select id="daily-language" value={language} onChange={(e) => setLanguage(e.target.value as DailyLanguage)} className="min-h-10 rounded-lg border border-slate-700 bg-[#0D121F] px-2 text-sm text-slate-50 [color-scheme:dark]"><option value="en">EN</option><option value="hi">हिं</option><option value="bn">বাং</option></select>
-            <button type="button" onClick={start} disabled={state.lastCompletedDate === getLocalDateKey()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60">{state.lastCompletedDate === getLocalDateKey() ? '✓ ' + copy.done : '⚡ ' + copy.play}</button>
+          <div className="grid gap-3 border-t border-border bg-muted/20 px-4 py-3 sm:px-5 md:grid-cols-[auto_1fr_auto] md:items-center">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm"><Clock3 aria-hidden="true" className="h-4 w-4"/>{copy.timer}</div>
+            <div className="grid max-w-[17rem] grid-cols-7 gap-1.5 md:justify-self-center" aria-label="Last seven days activity">
+              {Array.from({length:7},(_,i)=>{const date=new Date();date.setDate(date.getDate()-(6-i));const key=getLocalDateKey(date);const done=state.completedDates.includes(key);return <span key={key} title={key} aria-label={key+(done?' completed':' not completed')} className={`flex aspect-square w-full min-w-0 items-center justify-center rounded-lg border text-xs font-semibold sm:h-8 sm:w-8 ${done?'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300':'border-border bg-background/70 text-muted-foreground'} ${i===6?'ring-1 ring-sky-500/60':''}`}>{done?'✓':['S','M','T','W','T','F','S'][date.getDay()]}</span>;})}
+            </div>
+            <p className="text-xs text-muted-foreground md:text-right">{state.todayScore!==null?`${copy.score}: ${state.todayScore}/5 · ${state.todayTimeSeconds}s`:copy.start}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 bg-[#0D121F]/80 px-4 py-3 text-sm sm:px-6">
-          <div className="flex items-center gap-2 text-slate-300"><Clock3 className="h-4 w-4" />{copy.timer}</div>
-          <div className="flex items-center gap-1.5" aria-label="Last seven days activity">{Array.from({ length: 7 }, (_, i) => { const date = new Date(); date.setDate(date.getDate() - (6 - i)); const key = getLocalDateKey(date); const done = state.completedDates.includes(key); return <span key={key} title={key} className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${done ? 'border border-emerald-400/30 bg-emerald-400 text-[#0A0F1C]' : 'border border-slate-700 bg-slate-800 text-slate-300'}`}>{done ? '✓' : ['M','T','W','T','F','S','S'][date.getDay() === 0 ? 6 : date.getDay() - 1]}</span>; })}</div>
-          <p className="text-xs text-slate-300">{state.todayScore !== null ? `${copy.score}: ${state.todayScore}/5 · ${state.todayTimeSeconds}s` : copy.start}</p>
+      </section>
+      <DialogContent showCloseButton={false} finalFocus={launchButton} className="!grid max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] gap-0 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-0 text-foreground shadow-2xl sm:w-full sm:max-w-2xl">
+        <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border bg-muted/20 p-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-semibold text-sky-700 dark:text-sky-300">{copy.timer}</p>
+            <DialogTitle className="text-base font-bold leading-snug sm:text-lg">{copy.title}</DialogTitle>
+            <DialogDescription className="sr-only">{copy.subtitle}</DialogDescription>
+          </div>
+          <DialogClose render={<button type="button" aria-label={copy.close} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted focus-visible:outline-ring"/>}><X aria-hidden="true" className="h-5 w-5"/></DialogClose>
         </div>
-        {open && <div className="border-t border-slate-800/80 bg-background p-4 text-foreground sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-3"><p className="text-sm font-bold">Q{Math.min(questionIndex + 1, 5)} / 5 · {question.topic}</p><div className="flex items-center gap-3"><span className="text-sm tabular-nums text-muted-foreground">{seconds}/90s</span><button type="button" onClick={() => setOpen(false)} aria-label={copy.close} className="rounded p-1 hover:bg-muted"><X className="h-4 w-4" /></button></div></div>
-          {finished ? <div className="py-5 text-center"><Trophy className="mx-auto h-10 w-10 text-accent-ink" /><h3 className="mt-2 text-2xl font-extrabold">🔥 {state.currentStreak} {copy.streak}!</h3><p className="mt-1 text-muted-foreground">{copy.score}: {state.todayScore}/5 · {state.todayTimeSeconds}s</p><p className="mt-2 text-2xl">{questions.map((q, i) => answers[i] === q.correctIndex ? '🟩' : '🟥').join('')}</p><button type="button" onClick={share} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"><Share2 className="h-4 w-4" />{copy.share}</button><p className="mt-3 text-xs text-muted-foreground"><ShieldCheck className="mr-1 inline h-4 w-4" />Progress is saved on this device.</p></div> : <><h3 className="text-lg font-bold leading-relaxed">{question.question[language]}</h3><div className="mt-4 grid gap-2 sm:grid-cols-2">{question.options[language].map((option, index) => <button key={option} type="button" disabled={selected !== null} onClick={() => choose(index)} className={`min-h-12 rounded-xl border p-3 text-left text-sm font-medium transition-colors ${selected === index ? index === question.correctIndex ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950' : 'border-rose-500 bg-rose-50 dark:bg-rose-950' : 'hover:border-accent-ink hover:bg-accent-soft dark:hover:bg-accent-soft'}`}>{option}</button>)}</div>{selected !== null && <p className="mt-4 rounded-lg bg-muted p-3 text-sm"><strong>{copy.explanation}:</strong> {question.explanation[language]}</p>}</>}
-        </div>}
-      </div>
-    </section>
+        <div className="min-w-0 p-4 sm:p-6">
+          {finished ? <div className="space-y-4 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-sky-500/20 bg-sky-500/10"><Trophy aria-hidden="true" className="h-8 w-8 text-sky-700 dark:text-sky-300"/></div>
+            <h3 className="text-2xl font-bold">{state.currentStreak} {copy.streak}!</h3>
+            <p className="text-muted-foreground">{copy.score}</p>
+            <p className="text-4xl font-extrabold tabular-nums">{state.todayScore}<span className="text-xl text-muted-foreground">/5</span></p>
+            <p className="text-sm text-muted-foreground">{state.todayTimeSeconds}s · {copy.best}: {state.bestStreak}d</p>
+            <p className="text-2xl" aria-label={`${state.todayScore} correct out of 5`}>{questions.map((q,i)=>answers[i]===q.correctIndex?'🟩':'🟥').join('')}</p>
+            <button type="button" onClick={share} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"><Share2 aria-hidden="true" className="h-4 w-4 shrink-0"/>{copy.share}</button>
+            <p className="text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="mr-1 inline h-4 w-4"/>Progress is saved on this device.</p>
+            <DialogClose render={<button type="button" className="mx-auto block min-h-11 rounded-xl border border-border px-5 text-sm font-semibold hover:bg-muted"/>}>{copy.close}</DialogClose>
+          </div> : <>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p className="font-semibold" aria-live="polite">Q{Math.min(questionIndex+1,5)} / 5 · {question.topic}</p>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5 font-medium tabular-nums"><Clock3 aria-hidden="true" className="h-4 w-4"/>{seconds}/90s</span>
+            </div>
+            <div className="mb-5 grid grid-cols-5 gap-1.5" aria-hidden="true">{questions.map((q,i)=><span key={q.id} className={`h-1.5 rounded-full ${i<=questionIndex?'bg-sky-500':'bg-muted'}`}/>)}</div>
+            <h3 className="break-words text-lg font-bold leading-relaxed sm:text-xl">{question.question[language]}</h3>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2" role="group" aria-label="Answer choices">
+              {question.options[language].map((option,index)=><button key={index} type="button" disabled={selected!==null} onClick={()=>choose(index)} className={`flex min-h-12 min-w-0 items-center gap-3 rounded-xl border p-3 text-left text-sm font-medium transition-colors focus-visible:outline-ring ${selected===index?index===question.correctIndex?'border-emerald-500 bg-emerald-50 dark:bg-emerald-950':'border-rose-500 bg-rose-50 dark:bg-rose-950':'border-border bg-background hover:border-accent-ink hover:bg-accent-soft'}`}><span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-xs font-bold">{['A','B','C','D'][index]}</span><span className="min-w-0 break-words">{option}</span></button>)}
+            </div>
+            {selected!==null&&<p role="status" className="mt-4 rounded-xl border border-border bg-muted p-3 text-sm leading-relaxed"><strong>{copy.explanation}:</strong> {question.explanation[language]}</p>}
+          </>}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
