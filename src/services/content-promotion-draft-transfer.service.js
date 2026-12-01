@@ -22,15 +22,64 @@ async function sourcePlan(c,id){
  if(!days.length||!tasks.length||tasks.length>2000)throw fail('Choose a nonempty plan with at most 2,000 tasks.');
  // Fingerprints include dependency content and not only IDs. Missing or divergent
  // production dependencies must be reviewed/created using the original editors.
- const dependencies=await planDependencies(c,plan,tasks);
- const data={kind:'study',sourceId:id,sourceRevision:p.revision,plan,days,tasks,dependencies};
+ const curriculum=await readCurriculum(c,plan);
+ const dependencies=await planDependencies(c,plan,tasks,curriculum);
+ const data={kind:'study',sourceId:id,sourceRevision:p.revision,plan,days,tasks,curriculum,dependencies};
  bound(data);return data;
 }
-async function planDependencies(c,plan,tasks){
+async function readCurriculum(c,plan){
  const exam=await one(c,'SELECT * FROM study_exams WHERE id=$1',[plan.exam_id]);
  const sy=await one(c,'SELECT * FROM study_syllabuses WHERE id=$1 AND exam_id=$2',[plan.syllabus_id,plan.exam_id]);
  const topics=await rows(c,'SELECT * FROM study_topics WHERE syllabus_id=$1 ORDER BY id',[plan.syllabus_id]);
  const prereqs=await rows(c,'SELECT p.* FROM study_prerequisites p JOIN study_topics t ON t.id=p.topic_id WHERE t.syllabus_id=$1 ORDER BY p.topic_id,p.prerequisite_id',[plan.syllabus_id]);
+ return normalizeCurriculum({exam,sy,topics,prereqs});
+}
+function normalizeCurriculum(raw){
+ if(!raw||!Array.isArray(raw.topics)||!Array.isArray(raw.prereqs)||raw.topics.length>2000||raw.prereqs.length>10000)throw fail('Invalid syllabus graph.');
+ if(raw.exam.status==='archived'||raw.topics.some(t=>t.status==='archived'))throw fail('Archived curriculum requires individual review.');
+ const exam=v.exam({...raw.exam,status:'draft'});
+ const {verified,...sy}=v.syllabus({...raw.sy,verified:false});
+ const syllabus={id:v.id(raw.sy.id),...sy};
+ if(syllabus.exam_id!==exam.id)throw fail('Syllabus exam mismatch.');
+ const topics=raw.topics.map(t=>({id:v.id(t.id),...v.topic({...t,status:'draft'})})).sort((a,b)=>a.id.localeCompare(b.id));
+ const prereqs=raw.prereqs.map(p=>({topic_id:v.id(p.topic_id),prerequisite_id:v.id(p.prerequisite_id)})).sort((a,b)=>(a.topic_id+':'+a.prerequisite_id).localeCompare(b.topic_id+':'+b.prerequisite_id));
+ const map=new Map(topics.map(t=>[t.id,t]));
+ if(map.size!==topics.length||new Set(prereqs.map(p=>p.topic_id+':'+p.prerequisite_id)).size!==prereqs.length)throw fail('Duplicate syllabus nodes or prerequisites.');
+ const parentKind={stage:null,subject:'stage',chapter:'subject',topic:'chapter'};
+ for(const t of topics){
+  if(t.syllabus_id!==syllabus.id||(t.kind==='stage'?t.parent_id!==null:map.get(t.parent_id)?.kind!==parentKind[t.kind]))throw fail('Invalid syllabus hierarchy.');
+ }
+ const edges=new Map();
+ for(const p of prereqs){
+  if(map.get(p.topic_id)?.kind!=='topic'||map.get(p.prerequisite_id)?.kind!=='topic'||p.topic_id===p.prerequisite_id)throw fail('Invalid syllabus prerequisite.');
+  if(!edges.has(p.topic_id))edges.set(p.topic_id,[]);
+  edges.get(p.topic_id).push(p.prerequisite_id);
+ }
+ const seen=new Set(),visiting=new Set();
+ function visit(id){if(visiting.has(id))throw fail('Cyclic syllabus prerequisite.');if(seen.has(id))return;visiting.add(id);for(const next of edges.get(id)||[])visit(next);visiting.delete(id);seen.add(id);}
+ for(const id of edges.keys())visit(id);
+ return {exam,sy:syllabus,topics,prereqs};
+}
+async function ensureCurriculum(c,plan,raw){
+ const graph=normalizeCurriculum(raw);
+ if(graph.exam.id!==plan.exam_id||graph.sy.id!==plan.syllabus_id)throw fail('Plan curriculum identity mismatch.');
+ const current=(await rows(c,'SELECT * FROM study_exams WHERE id=$1',[plan.exam_id]))[0];
+ if(current){
+  if(current.status==='archived'||digest(v.exam({...current,status:'draft'}))!==digest(graph.exam))throw fail('Production exam differs; review it first.');
+ }else await insert(c,'study_exams',graph.exam);
+ const sy=(await rows(c,'SELECT id FROM study_syllabuses WHERE id=$1 OR (exam_id=$2 AND version=$3)',[graph.sy.id,graph.sy.exam_id,graph.sy.version]));
+ if(sy.length){
+  if(sy.length!==1||sy[0].id!==graph.sy.id||digest(await readCurriculum(c,plan))!==digest(graph))throw fail('Production syllabus differs; review it first.');
+ }else{
+  await insert(c,'study_syllabuses',graph.sy);
+  const order=['stage','subject','chapter','topic'];
+  for(const kind of order)for(const t of graph.topics.filter(t=>t.kind===kind))await insert(c,'study_topics',t);
+  for(const p of graph.prereqs)await insert(c,'study_prerequisites',p);
+ }
+ return graph;
+}
+async function planDependencies(c,plan,tasks,curriculum){
+ const topics=curriculum.topics;
  const unique=xs=>[...new Set(xs.filter(Boolean))].sort();
  const resources=unique(tasks.map(t=>t.resource_id)),mocks=unique(tasks.map(t=>t.mock_id)),questions=unique(tasks.flatMap(t=>t.question_ids));
  const rr=await rows(c,'SELECT * FROM study_resources WHERE id=ANY($1::uuid[]) ORDER BY id',[resources]);
@@ -44,7 +93,7 @@ async function planDependencies(c,plan,tasks){
  // Ignore environment-local timestamps and editor identities, but require exact
  // curriculum, question, resource and publication/access settings.
  const omit=(obj,keys)=>Object.fromEntries(Object.entries(obj).filter(([k])=>!keys.includes(k)));
- return digest({exam:omit(exam,['updated_at']),sy:omit(sy,['verified_by','verified_at']),topics,prereqs,
+ return digest({curriculum,
  rr:rr.map(x=>omit(x,['uploaded_by','uploaded_at'])),mm,qq,py,
  bb:bb.map(x=>({...x,document:omit(x.document,['ownerEmail','fullPdfStorageKey','previewPdfStorageKey'])}))});
 }
@@ -86,7 +135,8 @@ async function importStudy(c,data,actor){
  const daySet=new Set(days.map(d=>d.day));
  if(daySet.size!==days.length||days.some(d=>d.day>plan.duration)||tasks.some(t=>!daySet.has(t.day)||t.question_ids.length>200||new Set(t.question_ids).size!==t.question_ids.length))throw fail('Invalid day or question mapping.',400);
  await c.query('LOCK TABLE study_plans,study_days,study_tasks,study_task_questions,study_exams,study_syllabuses,study_topics,study_prerequisites,study_resources,study_pyq_metadata,mock_tests,mock_questions,ebooks IN SHARE ROW EXCLUSIVE MODE');
- if(await planDependencies(c,plan,tasks)!==data.dependencies)throw fail('Production dependencies differ from staging. Review them first; nothing was copied.');
+ const curriculum=await ensureCurriculum(c,plan,data.curriculum);
+ if(await planDependencies(c,plan,tasks,curriculum)!==data.dependencies)throw fail('Production dependencies differ from staging. Review them first; nothing was copied.');
  const prior=await rows(c,'SELECT * FROM study_plans WHERE slug=$1 ORDER BY edition DESC',[plan.slug]);
  if(prior.some(p=>p.status==='draft'))throw fail('A production draft already exists. Review it before importing a new edition.');
  if(prior.some(p=>p.exam_id!==plan.exam_id))throw fail('Production slug belongs to another exam.');
@@ -141,4 +191,4 @@ async function receive(envelope,db=require('../config/database')){
  await c.query('COMMIT');return {...result,replayed:false};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
-module.exports={digest,source,inspect,receive,importStudy,importEbook};
+module.exports={digest,source,inspect,receive,importStudy,importEbook,normalizeCurriculum};
