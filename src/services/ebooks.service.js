@@ -767,6 +767,8 @@ function createEbooksService(db = database, clock = Date.now) {
       return present(saved, rights);
   }
   async function updateVisibility(slug, input, user) {
+    if (!isOwnerAdmin(user)) fail("Only the owner admin can publish or change ebook visibility.", 403);
+    if (!input || !["admin_only", "invite_only", "public"].includes(input.visibility)) fail("Choose a valid ebook visibility.");
     return transaction(client => updateVisibilityInTransaction(client, slug, input, user));
   }
 
