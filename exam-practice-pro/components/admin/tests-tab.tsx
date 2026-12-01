@@ -14,6 +14,7 @@ import { PublicationChecklist } from '@/components/admin/publication-checklist';
 import { MockReview } from '@/components/admin/mock-review';
 import { MockReleaseReadiness } from '@/components/admin/mock-release-readiness';
 import { MockManager } from '@/components/admin/mock-manager';
+import { ContentPromotionPreflight } from './content-promotion-preflight';
 
 interface Draft {
   id: string;
@@ -169,6 +170,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
       <div role="group" aria-label="Admin mock views" className="flex flex-wrap gap-2">
         {([['all',`All mock definitions (${tests.length})`],['live','Live Catalogue'],['hidden',`Drafts / Hidden (${tests.filter(t=>!t.liveInCatalogue).length})`]] as const).map(([id,label])=><Button key={id} variant={view===id?'default':'outline'} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</Button>)}
       </div>
+      <ContentPromotionPreflight tests={tests} topics={topics}/>
       {view==='live'?<LiveCatalogue definitions={tests} onEditQuestions={onEditQuestions}/>:<MockManager
         tests={tests} hiddenOnly={view==='hidden'} busy={busy} loading={loading} draftTestingEnabled={draftTestingEnabled} initialSearch={initialTestId}
         onCreate={()=>{setEditingId(null);setDraft(blank(firstTopic));}} onRefresh={()=>{setMsg(null);void load();}} onCheckDrafts={()=>void checkBulk()}

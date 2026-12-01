@@ -92,6 +92,9 @@ router.use((req, res, next) => {
   res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
+// Dedicated signed bridge; no generic admin key, cookies or browser token accepted.
+const publisher = require('../services/content-promotion-publisher.service');
+router.post('/content-promotion/receive', adminLimiter, wrap(async(req,res)=>ok(res,await publisher.receive(req.body,req.get('x-content-promotion-signature')))));
 router.use(adminLimiter, requireAdmin);
 
 router.get('/me', (req, res) => ok(res, { via: req.admin.via, email: req.admin.email }));
@@ -372,6 +375,25 @@ router.get('/cashfree/sandbox-audit',requireHumanReviewer,wrap(async(req,res)=>{
 }));
 
 // ── Mock tests ─────────────────────────────────────────
+
+// Content promotion preflight: human-only, read-only, no production write path.
+const promotion = require('../services/content-promotion-preflight.service');
+router.get('/content-promotion/status', requireHumanReviewer, (req,res)=>ok(res,{...promotion.status(),canPublish:publisher.gate().side==='staging'&&publisher.gate().enabled&&publisher.allowedActor(req.admin.email)}));
+router.post('/content-promotion/publish', requireHumanReviewer, wrap(async(req,res)=>ok(res,await publisher.send(req.body,req.admin.email))));
+router.get('/content-promotion/history', requireHumanReviewer, wrap(async(_req,res)=>ok(res,{events:await publisher.history()})));
+router.post('/content-promotion/inspect-draft', requireHumanReviewer, wrap(async(req,res)=>{
+ if(publisher.gate().side!=='staging')return bad(res,'Draft inspection is staging-only.',404);
+ return ok(res,await require('../services/content-promotion-draft-transfer.service').inspect(req.body?.kind,req.body?.sourceId));
+}));
+router.get('/content-promotion/inventory', requireHumanReviewer, wrap(async(_req,res)=>ok(res,await require('../services/content-promotion-inventory.service').inventory())));
+router.post('/content-promotion/compare-inventory', requireHumanReviewer, wrap(async(req,res)=>{
+ const inventory=require('../services/content-promotion-inventory.service');
+ const production=await publisher.send({action:'inventory',requestId:require('node:crypto').randomUUID()},req.admin.email);
+ const staging=await inventory.inventory();
+ return ok(res,inventory.compare(staging,production));
+}));
+router.get('/content-promotion/manifest/:id', requireHumanReviewer, wrap(async(req,res)=>ok(res,await promotion.manifest(req.params.id))));
+router.post('/content-promotion/preview', requireHumanReviewer, wrap(async(req,res)=>ok(res,await promotion.preview(req.body))));
 
 router.get('/tests', wrap(async (_req, res) => ok(res, { tests: await content.listTests() })));
 
