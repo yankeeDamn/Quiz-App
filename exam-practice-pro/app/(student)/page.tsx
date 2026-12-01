@@ -6,7 +6,7 @@ import { ContentReviewBadge } from '@/components/shared/content-review';
 import { useState, useMemo, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Reveal } from '@/components/motion/reveal';
-import { GraduationCap, Sparkles, Target, TrendingUp, Building2, Award, BookOpen, FileQuestion, ClipboardCheck, Layers3, ArrowUpRight } from 'lucide-react';
+import { GraduationCap, Sparkles, Target, TrendingUp, Building2, Award, FileQuestion, ClipboardCheck, Layers3, ArrowUpRight } from 'lucide-react';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { SearchBar } from '@/components/shared/search-bar';
@@ -17,7 +17,6 @@ import { ProviderCard } from '@/components/quiz/provider-card';
 import { getUniqueSubjects, examProviders, exams, getAllQuizzes } from '@/data/quizzes';
 import { fetchPracticeLibrary, applyHomepageOverrides, type PracticeLibraryData } from '@/lib/practice-overrides';
 import { api } from '@/lib/api';
-import { IT_CERTS } from '@/lib/it-certs';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DailyStreakWidget } from '@/components/streak/daily-streak-widget';
@@ -54,7 +53,6 @@ export default function HomePage() {
 
   const [practiceLibrary, setPracticeLibrary] = useState<PracticeLibraryData>({overrides: [], additions: []});
   const [homeStats, setHomeStats] = useState<HomeStats | null>(null);
-  const [statsUnavailable, setStatsUnavailable] = useState(false);
   useEffect(() => {
     let mounted = true;
     fetchPracticeLibrary()
@@ -64,9 +62,9 @@ export default function HomePage() {
       .then(result => {
         if (!mounted) return;
         if (result.success && result.data) setHomeStats(result.data);
-        else setStatsUnavailable(true);
+        else setHomeStats(null);
       })
-      .catch(() => { if (mounted) setStatsUnavailable(true); });
+      .catch(() => { if (mounted) setHomeStats(null); });
     return () => { mounted = false; };
   }, []);
   const allQuizzes = useMemo(
@@ -78,11 +76,6 @@ export default function HomePage() {
     const subjects = getUniqueSubjects();
     return subjects.map((s) => ({ id: s, label: s }));
   }, []);
-
-  const uniqueHomeQuestions = useMemo(
-    () => new Set(allQuizzes.flatMap(quiz => quiz.questions.map(question => question.id))).size,
-    [allQuizzes]
-  );
 
   const filteredQuizzes = useMemo(() => {
     return allQuizzes.filter((quiz) => {
@@ -149,17 +142,6 @@ export default function HomePage() {
     <>
       <Header />
       <main className="flex-1">
-        {/* Compact quick links; avoid crowding the mobile hero. */}
-        <div className="border-b border-border bg-card px-4 py-2.5 text-xs dark:bg-[#111827]">
-          <div className="container mx-auto flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-            <span className="font-medium text-muted-foreground dark:text-muted-foreground">Practice quizzes · Mock tests · Skill-building</span>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 font-semibold text-accent-ink dark:text-accent-ink">
-              <Link href="/certifications" className="hover:underline">IT certifications</Link>
-              <Link href="/india-mocks" className="hover:underline">Timed mocks</Link>
-            </div>
-          </div>
-        </div>
-
         {/* Compact mobile-first hero. Stats are verified from the live catalogue. */}
         <section className="ep-hero border-b border-border/60 dark:border-border">
           <div aria-hidden="true" className="ep-hero-grid" />
@@ -180,13 +162,25 @@ export default function HomePage() {
                     Prepare for SSC, Banking, Railways and IT certifications. Choose a live test,
                     practise at your pace and learn from detailed explanations.
                   </p>
+                  <p className="mt-3 text-sm font-semibold text-foreground/80 dark:text-slate-300">
+                    Instant scoring · Negative marking · Hindi, Bangla &amp; English · Zero setup.
+                  </p>
                   <div className="mt-7 grid gap-3 sm:flex sm:flex-wrap">
-                    <Button size="lg" className="ep-link-motion min-h-12 bg-primary px-6 text-primary-foreground shadow-md shadow-transparent/20 hover:bg-primary-hover" asChild>
-                      <Link href="/india-mocks"><Target className="mr-2 h-5 w-5" /> Browse live tests <ArrowUpRight className="ml-2 h-4 w-4" /></Link>
+                    <Button size="lg" className="ep-link-motion min-h-12 border-0 bg-gradient-to-r from-sky-500 to-indigo-600 px-6 text-white shadow-lg shadow-sky-500/20 transition hover:scale-[1.02] active:scale-[0.98]" asChild>
+                      <Link href="/india-mocks"><Target className="mr-2 h-5 w-5" /> Browse Live Tests <ArrowUpRight className="ml-2 h-4 w-4" /></Link>
                     </Button>
-                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 border-border bg-card/70 px-6 dark:border-border dark:bg-surface-2/70" asChild>
-                      <Link href="#quizzes"><BookOpen className="mr-2 h-5 w-5" /> Free practice quizzes</Link>
+                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 border-white/10 bg-white/5 px-6 backdrop-blur-md dark:border-white/10" asChild>
+                      <Link href="#quizzes"><span aria-hidden="true" className="mr-2">⚡</span> Free Quick Quizzes</Link>
                     </Button>
+                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 rounded-full px-5" asChild>
+                      <Link href="/certifications?tab=start-learning"><span aria-hidden="true" className="mr-2">💻</span> IT Ebooks &amp; Certs</Link>
+                    </Button>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2" aria-label="Popular right now">
+                    <Link href="/india-mocks?exam=SSC" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🔥 SSC CGL Full Mock</Link>
+                    <Link href="/india-mocks?search=Polity" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🏛️ Indian Polity (Free)</Link>
+                    <Link href="/certifications?tab=start-learning" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🐍 Python Cheatcodes</Link>
+                    <Link href="/certifications?tab=start-learning" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🤖 GitHub Copilot GH-300</Link>
                   </div>
                   <Link href="/dashboard" className="mt-5 inline-flex min-h-9 items-center gap-2 text-sm font-medium text-accent-ink underline-offset-4 hover:underline dark:text-accent-ink">
                     <TrendingUp className="h-4 w-4" /> Track your progress in the dashboard
@@ -196,45 +190,42 @@ export default function HomePage() {
                   <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     {[
                       {
-                        label: 'Questions in bank',
-                        value: homeStats?.bankQuestions.toLocaleString('en-IN') ?? '—',
-                        note: homeStats ? `${homeStats.notYetAvailable.toLocaleString('en-IN')} not yet available` : 'Live database total',
+                        href: '/india-mocks',
+                        label: 'Verified Questions',
+                        value: homeStats ? `${homeStats.availableQuestions.toLocaleString('en-IN')}+` : '—',
+                        note: 'Published Free questions with explanations →',
                         icon: FileQuestion,
                       },
                       {
-                        label: 'Published tests',
-                        value: homeStats?.liveTests.toLocaleString('en-IN') ?? '—',
-                        note: homeStats ? `${homeStats.publishedMocks} mocks · ${homeStats.topicTests} topic tests` : 'Published catalogue',
+                        href: '/india-mocks?tier=all',
+                        label: 'Ready-to-Play Tests',
+                        value: (homeStats?.publishedMocks ?? homeStats?.liveTests)?.toLocaleString('en-IN') ?? '—',
+                        note: 'Full-length mocks & 12-min sprints →',
                         icon: ClipboardCheck,
                       },
                       {
-                        label: 'Free quiz tracks',
-                        value: String(allQuizzes.length),
-                        note: `${uniqueHomeQuestions} distinct practice questions`,
+                        href: '/certifications?tab=start-learning',
+                        label: 'Interactive Ebooks & PDFs',
+                        value: '10 Tracks',
+                        note: 'Python · GH-300 · MD-102 · LLMs →',
                         icon: Layers3,
                       },
                       {
-                        label: 'IT starter tracks',
-                        value: String(IT_CERTS.length),
-                        note: 'Azure · AWS · CompTIA',
+                        href: '/#daily-streak',
+                        label: '3-Language Switching',
+                        value: 'EN · हिं · বাং',
+                        note: 'Switch language live mid-test →',
                         icon: GraduationCap,
                       },
                     ].map(stat => (
-                      <div key={stat.label} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-colors hover:border-sky-400/40 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/40 dark:hover:bg-[#151E32] sm:p-5">
+                      <Link key={stat.label} href={stat.href} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-all hover:-translate-y-1 hover:border-sky-400/50 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/50 dark:hover:bg-[#151E32] sm:p-5">
                         <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink dark:text-sky-400" />
                         <div className="text-3xl font-extrabold tracking-tight tabular-nums text-foreground dark:text-white">{stat.value}</div>
                         <div className="mt-1 text-sm font-semibold text-foreground dark:text-foreground">{stat.label}</div>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-slate-400">{stat.note}</p>
-                      </div>
+                      </Link>
                     ))}
                   </div>
-                  <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground dark:text-muted-foreground" role="status">
-                    {statsUnavailable
-                      ? 'Live database counts temporarily unavailable. The practice library still works.'
-                      : homeStats
-                        ? 'Bank totals include drafts; short topic tests are not full-length mocks.'
-                        : 'Checking the live exam catalogue…'}
-                  </p>
                 </div>
               </div>
             </motion.div>

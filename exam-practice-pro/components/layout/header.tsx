@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { useSession, signOut } from 'next-auth/react';
-import { GraduationCap, Moon, Sun, Menu, LogIn, LogOut, User } from 'lucide-react';
+import { Bookmark, Building2, ChevronDown, GraduationCap, LayoutDashboard, Megaphone, Moon, Sun, Menu, LogIn, LogOut, User, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -16,8 +16,9 @@ import {
   SheetContent,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clearTokenCache } from '@/lib/api';
+import { admin } from '@/lib/admin';
 import { LanguageSwitcher, useExamLanguage } from '@/components/exampro/exam-language';
 import { PwaInstallBanner } from '@/components/pwa/pwa-install-banner';
 
@@ -25,61 +26,75 @@ export function Header() {
   const { setTheme } = useTheme();
   const { data: session, status } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [adminAccount, setAdminAccount] = useState<string | null>(null);
+  const closeMoreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { language, t } = useExamLanguage();
+  const account = session?.user?.email;
+
+  useEffect(() => {
+    if (status !== 'authenticated' || !account) return;
+    let cancelled = false;
+    void admin('/me').then(result => {
+      if (!cancelled && result.ok) setAdminAccount(account);
+      if (!cancelled && !result.ok && result.status !== 403 && result.status !== 401) console.warn('Admin access check failed:', result.message);
+    });
+    return () => { cancelled = true; };
+  }, [account, status]);
+
+  useEffect(() => () => {
+    if (closeMoreTimer.current) clearTimeout(closeMoreTimer.current);
+  }, []);
+
+  const cancelCloseMore = () => {
+    if (closeMoreTimer.current) clearTimeout(closeMoreTimer.current);
+  };
+  const scheduleCloseMore = () => {
+    cancelCloseMore();
+    closeMoreTimer.current = setTimeout(() => setMoreOpen(false), 150);
+  };
 
   return (
     <header className="sticky top-0 z-50 w-full overflow-visible border-b border-border bg-background/95 shadow-sm shadow-black/10 backdrop-blur-xl supports-[backdrop-filter]:bg-background/90">
-      <div className="container mx-auto flex h-auto min-h-16 items-center justify-between gap-3 overflow-visible px-4 py-2 2xl:flex-wrap">
+      <div className="container mx-auto flex min-h-16 items-center justify-between gap-2 overflow-visible px-4 py-2">
         {/* Logo */}
         <Link href="/" className="ep-link-motion flex shrink-0 items-center gap-2 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-transparent/20">
             <GraduationCap className="h-5 w-5" />
           </div>
-          <span className="hidden text-xl font-extrabold tracking-tight sm:inline-block">
+          <span className="hidden text-xl font-extrabold tracking-tight sm:inline-block lg:hidden xl:inline-block">
             ExamPro
           </span>
         </Link>
 
         {/* Desktop Navigation */}
-        <nav lang={language} aria-label="Primary navigation" className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap 2xl:flex">
-          <Link
-            href="/"
-            className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"
-          lang={language}>
-            {t('quizzes')}
-          </Link>
-          <Link href="/study-plans" className="rounded-lg px-1 py-2 text-sm font-semibold text-accent-ink dark:text-accent-ink">Study Plans</Link>
-          <Link href="/jobs" className="rounded-lg px-1 py-2 text-sm font-semibold text-accent-ink transition-colors hover:text-accent-ink dark:text-accent-ink">{t('jobs')}</Link>
-          <Link href="/certifications" className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"> {t('certifications')}</Link>
-          <Link
-            href="/india-mocks"
-            className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"
-          >
-            {t('indiaMocks')}
-          </Link>
-          <Link href="/exampro" className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink">{t('examHall')}</Link>
-          <Link
-            href="/dashboard"
-            className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"
-          >
-            {t('dashboard')}
-          </Link>
-          <Link
-            href="/institutes" className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink">{t('institutes')}</Link>
-          <Link
-            href="/bookmarks"
-            className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"
-          >
-            {t('bookmarks')}
-          </Link>
-
-          <Link
-            href="/pricing"
-            className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"
-          >
-            {t('pricing')}
-          </Link>
-          <Link href="/advertise" className="px-1 py-2 text-sm font-medium">Advertise With Us</Link>
+        <nav lang={language} aria-label="Primary navigation" className="hidden min-w-0 flex-1 items-center gap-1 whitespace-nowrap lg:flex">
+          <Link href="/" className="rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('quizzes')}</Link>
+          <Link href="/india-mocks" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{language === 'en' ? 'Govt Mocks' : t('indiaMocks')}</Link>
+          <Link href="/certifications" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{language === 'en' ? 'IT Career & Ebooks' : t('certifications')}</Link>
+          <Link href="/jobs" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('jobs')}</Link>
+          <Link href="/study-plans" className="rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">Study Plans</Link>
+          <Link href="/pricing" className="flex items-center gap-1 rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('pricing')} <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">Pro</span></Link>
+          <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+            <DropdownMenuTrigger asChild>
+              <button type="button" onPointerEnter={(event) => { if (event.pointerType === 'mouse') { cancelCloseMore(); setMoreOpen(true); } }} onPointerLeave={(event) => { if (event.pointerType === 'mouse') scheduleCloseMore(); }} className="inline-flex items-center gap-1 rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">
+                More <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72" onPointerEnter={cancelCloseMore} onPointerLeave={(event) => { if (event.pointerType === 'mouse') scheduleCloseMore(); }}>
+              {([
+                ['/exampro', t('examHall'), 'Enter your exam workspace', GraduationCap],
+                ['/institutes', t('institutes'), 'Explore institute learning', Building2],
+                ['/bookmarks', t('bookmarks'), 'Return to saved questions', Bookmark],
+                ['/advertise', 'Advertise With Us', 'Reach ExamPro learners', Megaphone],
+              ] as const).map(([href, label, description, Icon]) => (
+                <DropdownMenuItem key={href} render={<Link href={href} />} className="gap-3 px-3 py-2">
+                  <Icon className="h-4 w-4 text-accent-ink" />
+                  <span><span className="block font-semibold">{label}</span><span className="block text-xs text-muted-foreground">{description}</span></span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </nav>
 
         {/* Right Side Actions */}
@@ -87,7 +102,7 @@ export function Header() {
           {/* Language selection persists across ExamPro and the exam hall. */}
           <LanguageSwitcher small />
           {/* Wide screens only: on phones this control overflowed the 320px header. It lives in the menu below. */}
-          <div className="hidden empty:hidden 2xl:block"><PwaInstallBanner /></div>
+          <div className="hidden empty:hidden lg:block"><PwaInstallBanner compact /></div>
 
           {/* Theme Toggle */}
           <DropdownMenu>
@@ -117,7 +132,7 @@ export function Header() {
               {session?.user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="hidden 2xl:flex gap-2">
+                    <Button variant="outline" size="sm" className="hidden gap-2 rounded-full lg:flex" aria-label={session.user.name || t('signedIn')}>
                       {session.user.image ? (
                         <img
                           src={session.user.image}
@@ -128,7 +143,7 @@ export function Header() {
                       ) : (
                         <User className="h-4 w-4" />
                       )}
-                      <span className="max-w-[100px] truncate text-sm">
+                      <span className="hidden max-w-[80px] truncate text-sm 2xl:inline">
                         {session.user.name || 'User'}
                       </span>
                     </Button>
@@ -137,6 +152,9 @@ export function Header() {
                     <DropdownMenuItem disabled className="text-xs text-muted-foreground">
                       {session.user.email || t('guest')}
                     </DropdownMenuItem>
+                    <DropdownMenuItem render={<Link href="/dashboard" />}><LayoutDashboard className="mr-2 h-4 w-4" />{t('dashboard')}</DropdownMenuItem>
+                    <DropdownMenuItem render={<Link href="/bookmarks" />}><Bookmark className="mr-2 h-4 w-4" />{t('bookmarks')}</DropdownMenuItem>
+                    {status === 'authenticated' && account && adminAccount === account && <DropdownMenuItem render={<Link href="/admin" />}><ShieldCheck className="mr-2 h-4 w-4" />Admin</DropdownMenuItem>}
                     <DropdownMenuItem render={<Link href="/account/payments" />}>Payments & receipts</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { clearTokenCache(); signOut({ callbackUrl: '/' }); }}>
                       <LogOut className="mr-2 h-4 w-4" />
@@ -145,7 +163,7 @@ export function Header() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Button variant="ghost" size="sm" asChild className="hidden 2xl:flex">
+                <Button variant="ghost" size="sm" asChild className="hidden lg:flex">
                   <Link href="/auth/signin">
                     <LogIn className="mr-2 h-4 w-4" />
                     {t('signIn')}
@@ -157,7 +175,7 @@ export function Header() {
 
           {/* Mobile Menu */}
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-            <SheetTrigger asChild className="2xl:hidden">
+            <SheetTrigger asChild className="lg:hidden">
               <Button variant="ghost" size="icon" className="h-9 w-9">
                 <Menu className="h-5 w-5" />
                 <span className="sr-only">{t('openMenu')}</span>
@@ -193,7 +211,7 @@ export function Header() {
                   </Link>
                 ))}
                 <Link href="/study-plans" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold">Study Plans</Link>
-                <Link href="/advertise" className="rounded-lg px-3 py-2 text-sm">Advertise With Us</Link>
+                <Link href="/advertise" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2 text-sm">Advertise With Us</Link>
                 <Link href="/account/payments" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center rounded-lg px-3 py-2 text-sm">Payments & receipts</Link>
               </nav>
               <div className="px-5 pt-3 empty:hidden"><PwaInstallBanner /></div>
