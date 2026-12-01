@@ -29,7 +29,7 @@ function verify(envelope,sig,env=process.env,now=Date.now()){
  if(g.side!=='production'||!g.enabled)throw fail('Production publishing is disabled.',404);
  if(!envelope||!HEX.test(sig||'')||!crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(signature(envelope,env.CONTENT_PROMOTION_SECRET),'hex')))throw fail('Invalid publishing signature.',401);
  if(envelope.version!==1||envelope.issuer!=='exampro-staging'||envelope.audience!=='exampro-production'||!Number.isSafeInteger(envelope.issuedAt)||Math.abs(now-envelope.issuedAt)>120000||!allowedActor(envelope.actor,env))throw fail('Invalid or expired publishing authorization.',403);
- if(!UUID.test(envelope.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer'].includes(envelope.action))throw fail('Invalid publishing request.',400);
+ if(!UUID.test(envelope.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history'].includes(envelope.action))throw fail('Invalid publishing request.',400);
  return envelope;
 }
 function validateAppend(data){
@@ -56,6 +56,9 @@ function nextSections(snap,data,topic,rows){
 }
 async function receive(envelope,sig){
  verify(envelope,sig);
+ if(envelope.action==='draft-history')return {events:await require('./content-promotion-draft-transfer.service').history()};
+ if(envelope.action==='draft-status')return require('./content-promotion-draft-transfer.service').status(envelope.data?.transferId,envelope.actor);
+ if(envelope.action==='draft-publish')return require('./content-promotion-draft-transfer.service').publish(envelope);
  if(envelope.action==='draft-transfer')return require('./content-promotion-draft-transfer.service').receive(envelope);
  if(envelope.action==='manifest')return pre.manifest(envelope.data?.targetId);
  if(envelope.action==='history')return {events:await history()};
@@ -123,8 +126,8 @@ async function receive(envelope,sig){
 async function send(input,actor){
  const env=process.env,g=gate(env);
  if(g.side!=='staging'||!g.enabled||!allowedActor(actor,env))throw fail('Staging production publishing is disabled or not authorized.',403);
- if(!input||!UUID.test(input.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer'].includes(input.action))throw fail('Valid promotion request required.',400);
- if(['append','rollback','draft-transfer'].includes(input.action)&&input.confirmProduction!==true)throw fail('Explicit production confirmation required.',400);
+ if(!input||!UUID.test(input.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history'].includes(input.action))throw fail('Valid promotion request required.',400);
+ if(['append','rollback','draft-transfer','draft-publish'].includes(input.action)&&input.confirmProduction!==true)throw fail('Explicit production confirmation required.',400);
  let data;
  if(input.action==='append'){
    const ids=pre.validateSelection(input.questionIds);
@@ -138,6 +141,10 @@ async function send(input,actor){
  }else if(input.action==='rollback'){
    if(!UUID.test(input.sourceId||'')||!HEX.test(input.targetRevision||''))throw fail('Invalid rollback request.',400);
    data={sourceId:input.sourceId,targetRevision:input.targetRevision};
+ }else if(input.action==='draft-status'||input.action==='draft-publish'){
+   if(!UUID.test(input.transferId||''))throw fail('Invalid transfer ID.',400);
+   if(input.action==='draft-publish'&&(input.acknowledged!==true||!Number.isInteger(input.revision)||input.revision<1))throw fail('Review current production draft before publishing.',400);
+   data=input.action==='draft-publish'?{transferId:input.transferId,revision:input.revision,acknowledged:true}:{transferId:input.transferId};
  }else if(input.action==='draft-transfer'){
    if(!['study','ebook'].includes(input.kind)||!HEX.test(input.sourceRevision||''))throw fail('Inspect the source draft before transfer.',400);
    const transfer=require('./content-promotion-draft-transfer.service');
