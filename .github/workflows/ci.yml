@@ -105,6 +105,11 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
           ADMIN_UI_ARTIFACT_DIR: ${{ github.workspace }}/test-results/admin-workflow
 
+      - name: Test responsive daily challenge dialog
+        run: node scripts/daily-challenge.browser.cjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
+
       - name: Test synthetic institute workspace interactions
         run: node scripts/institute-workspace.browser.cjs
         env:
