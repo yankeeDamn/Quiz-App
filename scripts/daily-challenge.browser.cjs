@@ -30,6 +30,24 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
    });
    const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin);
+   const stats=page.getByLabel('ExamPro content statistics');
+   await stats.getByText('50+',{exact:true}).waitFor();
+   assert.equal(await stats.getByText('100',{exact:true}).count(),0,'homepage shows eligible Free questions, not total bank');
+   await page.getByRole('link',{name:/Browse Live Tests/}).first().waitFor();
+   await page.getByRole('link',{name:/IT Ebooks & Certs/}).first().waitFor();
+   if(viewport.width>=1280){
+    const nav=page.getByRole('navigation',{name:'Primary navigation'});
+    await nav.waitFor();
+    assert.equal(await nav.locator('a[href="/jobs"]').count(),1,'unified Jobs route remains in desktop header');
+    await nav.getByRole('button',{name:'More'}).waitFor();
+   }else{
+    await page.getByRole('button',{name:/open menu/i}).click();
+    const nav=page.getByRole('navigation',{name:'Mobile navigation'});
+    await nav.waitFor();
+    assert.equal(await nav.locator('a[href="/jobs"]').count(),1,'unified Jobs route remains in mobile header');
+    await page.keyboard.press('Escape');
+    await nav.waitFor({state:'hidden'});
+   }
    const widget=page.locator('#daily-streak');
    const launch=widget.getByRole('button',{name:"Play today's 5 questions"});
    await launch.waitFor();
