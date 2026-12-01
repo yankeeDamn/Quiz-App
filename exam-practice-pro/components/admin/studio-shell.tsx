@@ -13,6 +13,7 @@ import { clearTokenCache } from '@/lib/api';
 function leaveWorkspace(){clearTokenCache();void signOut({callbackUrl:'/'});}
 
 const items = [
+  { href:'/admin?section=jobs', section:'jobs', label:'Jobs Manager', icon:FileQuestion },
   { href:'/admin', section:'overview', label:'Overview & Launch Checklist', icon:LayoutDashboard },
   { href:'/admin/questions', section:'questions', label:'Question Bank & Bulk Import', icon:FileQuestion },
   { href:'/admin/mocks', section:'tests', label:'Mock Tests & Exam Builder', icon:GraduationCap },
@@ -38,7 +39,7 @@ function Navigation({collapsed=false,onNavigate}:{collapsed?:boolean;onNavigate?
     {!collapsed&&<div className="mt-4 grid gap-3 border-t pt-4 px-3 text-sm text-muted-foreground">
       {process.env.NEXT_PUBLIC_INSTITUTES_ENABLED==='true'&&<Link href="/admin/institutes" onClick={onNavigate}>Institute applications</Link>}
       <Link href="/admin/design-system" onClick={onNavigate}>Design system</Link>
-      <Link href="/government-jobs" onClick={onNavigate}>Government jobs</Link>
+      <Link href="/jobs" onClick={onNavigate}>Jobs</Link>
     </div>}
   </nav>;
 }

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ArrowUpRight, CalendarDays, Clock3, ClipboardList } from 'lucide-react';
 import type { GovernmentJob } from '@/lib/government-jobs';
 
@@ -51,6 +52,8 @@ export function RecruitmentNoticeCard({ job, onTrack }: { job: GovernmentJob; on
         <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">(opens in a new tab)</span>
       </a>
+      <Link href="/india-mocks" className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-semibold">Practice matching exams →</Link>
+      <a href={'https://wa.me/?text='+encodeURIComponent(job.title+' — '+job.organisation+' | '+job.sourceUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-semibold">Share on WhatsApp</a>
       {onTrack && (
         <button type="button" onClick={() => onTrack(job)}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

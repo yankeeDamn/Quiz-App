@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminJobsManager } from '@/components/admin/admin-jobs-manager';
 import { StudyPlanManager } from '@/components/study-plans/manager';
 import { MonetizationTab } from '@/components/admin/monetization-tab';
 import { Suspense, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import type { AdminSection } from '@/lib/admin';
 import {PublishingPipeline} from '@/components/admin/publishing-pipeline';
 
 const SECTIONS = [
+  { id:'jobs', label:'Jobs Manager', icon:FileQuestion, description:'Review government and private job listings and synchronize approved public sources.' },
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, description: 'Your content, publishing queue and service status at a glance.' },
   { id: 'study-plans', label: 'Study Plans', icon: GraduationCap, description: 'Build syllabus-based plans, preview daily tasks and manage publication.' },
   { id: 'monetization', label: 'Monetization, Ads & B2B', icon: CreditCard, description: 'Manage verified payments, sponsors, coaching portals and live events.' },
@@ -59,6 +61,7 @@ function WorkspaceContent({initialSection}:{initialSection:AdminSection}) {
                 <Button variant="outline" className="min-h-11 rounded-xl bg-card" asChild><Link href="/exampro">Open exam hall <ArrowUpRight /></Link></Button>
               </div>
               {(['questions','practice','tests','catalogue','study-plans'] as string[]).includes(section)&&<PublishingPipeline key={section} stage={section==='study-plans'?4:section==='tests'?2:section==='catalogue'?3:1}/>}{section==="overview"&&<CommandMetrics onNavigate={navigate}/>}<section id="admin-section" aria-label={selected.label} className="min-w-0">
+                {section === 'jobs' && <AdminJobsManager/>}
                 {section === 'study-plans' && <StudyPlanManager/>}
                 {section === 'monetization' && <MonetizationTab/>}
                 {section === 'overview' && <AdminOverview onNavigate={navigate} />}
