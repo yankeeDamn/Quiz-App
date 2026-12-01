@@ -19,7 +19,7 @@ const send=e=>publisher.receive(e,publisher.signature(e,process.env.CONTENT_PROM
 test.before(async()=>{await db.query(fs.readFileSync('src/db/study-plans.sql','utf8'));await db.query(fs.readFileSync('src/db/content-promotion.sql','utf8'));});
 test.after(async()=>{
  try{
- await db.query('DELETE FROM content_draft_transfer_events WHERE source_id=$1 OR result->>slug=$2',[book,slug]);
+ await db.query("DELETE FROM content_draft_transfer_events WHERE source_id=$1 OR result->>'slug'=$2",[book,slug]);
  await db.query('DELETE FROM study_task_questions WHERE task_id IN (SELECT t.id FROM study_tasks t JOIN study_plans p ON p.id=t.plan_id WHERE p.slug=$1)',[slug]);
  await db.query('DELETE FROM study_tasks WHERE plan_id IN (SELECT id FROM study_plans WHERE slug=$1)',[slug]);
  await db.query('DELETE FROM study_days WHERE plan_id IN (SELECT id FROM study_plans WHERE slug=$1)',[slug]);
