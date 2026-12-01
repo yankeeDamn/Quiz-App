@@ -11,6 +11,8 @@ type Preview = {targetId:string;targetRevision:string;sectionIndex:number;target
 
 export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topics:AdminTopic[]}) {
   const [status,setStatus]=useState<Status|null>(null);
+  const [statusError,setStatusError]=useState('');
+  const [statusAttempt,setStatusAttempt]=useState(0);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [testId,setTestId]=useState('');
@@ -60,10 +62,23 @@ export function ContentPromotionPreflight({tests,topics}:{tests:AdminTest[];topi
 
   useEffect(()=>{
     let alive=true;
-    void admin<Status>('/content-promotion/status').then(r=>{if(alive&&r.ok)setStatus(r.data);});
+    void admin<Status>('/content-promotion/status').then(r=>{
+      if(!alive)return;
+      if(r.ok){setStatus(r.data);setStatusError('');}
+      else{setStatus(null);setStatusError(r.message);}
+    });
     return ()=>{alive=false;};
-  },[]);
-  if(!status||status.environment==='unconfigured')return null;
+  },[statusAttempt]);
+  if(!status||status.environment==='unconfigured')return (
+    <section className={card+' space-y-3'} aria-label="Content promotion preflight">
+      <h2 className="text-lg font-bold">Content Sync &amp; Publishing Center</h2>
+      <p className="text-sm font-medium">Production writes disabled</p>
+      <p className="text-sm text-muted-foreground" role={statusError?'alert':'status'}>
+        {statusError?'Cannot verify the publishing service: '+statusError:status?.environment==='unconfigured'?'The backend environment is not explicitly configured. Set EXAMPRO_ENV to the correct environment on the backend before using this service.':'Checking publishing service configuration…'}
+      </p>
+      <Button type="button" variant="outline" onClick={()=>{setStatus(null);setStatusError('');setStatusAttempt(n=>n+1);}}>Retry status check</Button>
+    </section>
+  );
   const production=status.environment==='production';
   const exportManifest=async()=>{
     setBusy(true);setError('');setManifest('');

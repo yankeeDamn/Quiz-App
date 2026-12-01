@@ -9,7 +9,14 @@ const fields: {key:Exclude<keyof Form,'track'|'isFeatured'|'isRemote'>;label:str
 export function AdminJobsManager(){
  const [data,setData]=useState<JobInventory|null>(null),[form,setForm]=useState<Form>(empty),[editing,setEditing]=useState<JobListing|null>(null),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[filter,setFilter]=useState('All');
  const load=useCallback(async()=>{const r=await admin<JobInventory>('/jobs');if(r.ok)setData(r.data);else setError(r.message);},[]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  let active=true;
+  void admin<JobInventory>('/jobs').then(result=>{
+   if(!active)return;
+   if(result.ok)setData(result.data);else setError(result.message);
+  });
+  return()=>{active=false;};
+ },[]);
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError('');setNotice('');try{await action();}catch(e){setError(e instanceof Error?e.message:'Request failed');}finally{setBusy(false);}}
  function begin(job?:JobListing){setEditing(job??null);setForm(job?{...empty,...job,deadlineDate:job.deadlineDate||'',prepLink:job.prepLink||'',prepLabel:job.prepLabel||'',isRemote:!!job.isRemote,eligibilityOrSkills:job.eligibilityOrSkills.join(', ')}:empty);setOpen(true);}
  async function save(e:FormEvent){e.preventDefault();await run(async()=>{const body={...form,eligibilityOrSkills:form.eligibilityOrSkills.split(',').map(s=>s.trim()).filter(Boolean)};const r=await admin(editing?'/jobs/'+encodeURIComponent(editing.id):'/jobs',editing?'PUT':'POST',body);if(!r.ok)throw Error(r.message);setOpen(false);setEditing(null);setNotice('Saved. New jobs remain drafts until explicitly published.');await load();});}
