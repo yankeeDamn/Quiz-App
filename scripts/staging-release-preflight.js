@@ -59,9 +59,20 @@ async function collectSnapshot(client) {
       'SELECT t.id, t.active, COUNT(q.id)::integer AS question_count FROM public.mock_topics t LEFT JOIN public.mock_questions q ON q.topic_id=t.id WHERE t.id=ANY($1::text[]) GROUP BY t.id,t.active',
       [TOPIC_IDS]
     )).rows : [];
-    const reviews = present.has('mock_question_reviews') ? (await client.query(
-      "SELECT test_id, COUNT(*)::integer AS review_rows, COUNT(*) FILTER (WHERE academic_status='approved')::integer AS academic_approved, COUNT(*) FILTER (WHERE hindi_status='verified')::integer AS hindi_verified FROM public.mock_question_reviews WHERE test_id=ANY($1::text[]) GROUP BY test_id",
-      [MOCK_IDS]
+    // A review for a question from a different mock's source topic must
+    // never count toward this mock's independent editorial signoff.
+    const expectedPairs = Object.entries(MOCK_TOPICS).flatMap(([id, ids]) =>
+      ids.map(topicId => [id, topicId]));
+    const reviews = present.has('mock_question_reviews') && present.has('mock_questions') ? (await client.query(
+      `SELECT r.test_id, COUNT(*)::integer AS review_rows,
+        COUNT(*) FILTER (WHERE r.academic_status='approved')::integer AS academic_approved,
+        COUNT(*) FILTER (WHERE r.hindi_status='verified')::integer AS hindi_verified
+       FROM public.mock_question_reviews r
+       JOIN public.mock_questions q ON q.id=r.question_id
+       JOIN unnest($1::text[], $2::text[]) AS expected(test_id, topic_id)
+         ON expected.test_id=r.test_id AND expected.topic_id=q.topic_id
+       GROUP BY r.test_id`,
+      [expectedPairs.map(pair => pair[0]), expectedPairs.map(pair => pair[1])]
     )).rows : [];
     await client.query('COMMIT');
     return { tables, columns, mocks, topics, reviews };
@@ -111,7 +122,7 @@ function evaluateSnapshot(snapshot) {
         Number(test.marks_per_correct) !== 2 || Number(test.negative_marks) !== 0.5) {
       blockers.push(id + ': expected an inactive, 60-minute, +2/-0.5 draft.');
     }
-    if (academicApproved < 100 || hindiVerified < 75) {
+    if (reviewRows !== 100 || academicApproved !== 100 || hindiVerified < 75) {
       blockers.push(id + ': independent reviews pending (100 academic and 75 human-verified Hindi required).');
     }
     return {
