@@ -1,50 +1,72 @@
-# Content Sync & Publishing Center — Phase 1 (preview only)
+# Content Sync & Publishing Center — controlled release
 
 ## Release gate
 
-Issue #131 remains NO-GO. This branch adds no production writes, credentials, migrations,
-cross-environment network requests, auto-sync, or publication. Do not merge to main or
-deploy to production until the existing release gate is cleared and the owner approves.
-Staging changes and normal Save/Publish operations still stay local.
+Issue #131 remains NO-GO. The code is reviewed on a feature branch targeting staging.
+No production deployment, data write, environment variable, migration, payment or content
+publication is authorized by this PR. Normal staging Save/Publish remains isolated.
+The bridge is disabled by default; do not enable until explicit owner approval and
+all live acceptance gates have passed.
 
-## Workflow
+## Implemented scope
 
-1. Once this code is independently released to production, a signed-in human admin on
-   the production Mocks page can export a read-only manifest of a live Pro mock.
-   Production must explicitly identify itself via EXAMPRO_ENV=production.
-2. In staging (EXAMPRO_ENV=staging), paste the manifest, select its section number,
-   select an active staging topic, and load up to 50 reviewed, published Pro questions.
-3. Compare the proposed additions. Existing question IDs and normalized question stems
-   are checked for exact duplicates; the mock's original question count and duration
-   are shown. Only the preview result is returned; nothing is saved to either DB.
-4. For staging QA before production release, use a synthetic manifest from the regression
-   tests. Never label a staging DB as production or point staging at production credentials.
+- Read-only manifests and question previews (including manual export/paste fallback).
+- When the bridge is enabled, staging human approvers can discover production Pro mocks,
+  fetch the current manifest, preview approved additions and explicitly publish.
+- Production verifies a dedicated signed short-lived request, environment/DB endpoint
+  separation, approver allowlist, current target revision and reviewed question revisions.
+- Transactional append: one dedicated Pro-only topic per update, unchanged existing
+  mock ID, ranges, tier, scoring and duration; no student, purchase or attempt writes.
+- Existing reviewed question UUID collision or duplicate normalized stem fails closed;
+  no overwrite. Full-length SSC CGL and free mocks are excluded.
+- Durable production audit record and request-id idempotency; rollback restores the
+  old mapping only if the mock is unchanged. Added questions remain in the DB to preserve
+  references and snapshots. Reusing a retained UUID requires a separately designed workflow.
+- Read-only dependency inventory and metadata comparison for study plans (including IT
+  certifications) and ebooks. These types are NOT transferable/publishable through this
+  bridge yet. Plan versions must preserve enrollments, task IDs and syllabus references;
+  ebooks require a verified protected PDF transfer and paywall checks.
 
-The manifest contains IDs, counts, normalized stem hashes and a baseline revision, not
-question answers. Pasted manifests are **untrusted** and may be stale or fabricated.
-This preview is not approval, not a transferable authorization, and not a release gate.
-Full-length SSC CGL mocks, free mocks, incomplete target mappings and sections with no
-spare range are excluded. Questions without recorded human reviewer identity are rejected.
-The preflight accepts one staging topic per selection; similarity/paraphrase detection is
-not included.
+## Operational configuration (NOT applied)
 
-## Required phase 2 before live publication
+Both backends must be intentionally configured with their own environment:
 
-- Use a production-side narrowly scoped, authenticated and authorized publishing endpoint;
-  never share production DB credentials with staging or the browser. Validate issuer,
-  audience, reviewer identity, request freshness, explicit consent and idempotency.
-- Obtain a fresh authoritative target snapshot and reject any revision conflict. Revalidate
-  every approved staging question, provenance, access tier, and editorial requirement;
-  do not trust the client manifest or preview response. Use a server-authenticated reviewed
-  payload and a separately authorized production release control.
-- Implement append-only, transactional publication into a dedicated Pro-only topic/range.
-  Preserve existing topic:position identifiers, mock ID, purchase bindings, saved attempts
-  and completed grades. Check both before and after readiness, including SSC classification
-  and all tier/reservation gates. Reject duplicate IDs/stems and rollback on any failure.
-- Keep duration and scoring explicit, require reviewer confirmation, write immutable audit
-  records and implement rollback that never deletes questions referenced by learner history.
-- Regression-test concurrent updates, retries, rollback, data/role/environment isolation,
-  free-user access, Pro purchases, and in-progress/completed attempts. Test on an isolated
-  production-like fixture before enabling production writes.
-- Keep the feature disabled by default and require explicit approval for deployment/enabling.
-  Study plans, ebooks and other content types need their own dependency-aware publishers.
+| Variable | Staging | Production |
+|---|---|---|
+| EXAMPRO_ENV | staging | production |
+| CONTENT_PROMOTION_SEND | true only after approval | unset |
+| CONTENT_PROMOTION_RECEIVE | unset | true only after approval |
+| CONTENT_PROMOTION_SECRET | same dedicated random secret, >=48 characters | same dedicated secret |
+| CONTENT_PROMOTION_APPROVERS | explicitly approved administrator email(s) | same approved email(s) |
+| CONTENT_PROMOTION_EXPECTED_DB_HOST | exact hostname from staging DATABASE_URL | exact hostname from production DATABASE_URL |
+| CONTENT_PROMOTION_PEER_DB_HOST | production hostname | staging hostname |
+| CONTENT_PROMOTION_PRODUCTION_ORIGIN | exact HTTPS production API origin, no path | unset |
+
+Never use the admin API key, auth secret or database password as the promotion secret.
+Keep it server-only and rotate both sides together. Distinct Neon endpoints must be
+verified privately; matching configured hostnames is an extra guard, not proof by itself.
+Apply only the additive src/db/content-promotion.sql to an approved disposable test
+database first; it is intentionally outside automatic migrations. A production migration,
+deployment and flag activation require independent approval. Disable receive first to
+stop live writes.
+
+## Verification checklist
+
+- Existing CI: backend unit and syntax, frontend lint/types/build/browser smoke, all
+  previous database, auth, mock, study, ebook and payment tests.
+- New unit tests: authorization, tampering, stale revision, wrong environment, duplicate
+  detection, protected mock, simulated transaction failure and metadata inventory.
+- New local-only CI PostgreSQL fixture: append, repeat request, changed request rejection,
+  stale target rejection, actual catalogue and rollback, retained question IDs, unchanged
+  in-progress and completed attempts.
+- Pending live isolated two-environment acceptance: independently verify DB endpoints,
+  role denial, source edit after preview, network failure/retry and concurrent updates;
+  test real free/Pro access, existing paid purchase, attempt/resume/grading, study plan
+  dependencies, ebook private PDF and Cashfree sandbox. Never use production for these tests.
+- Verify production API points to its own Neon endpoint, audit retention/backup policy,
+  secret management and operational rollback; keep #131 open until independently signed off.
+
+The UI preserves the request ID for an identical retry in the current session. If a
+response is lost and the browser is reloaded, inspect the production audit history
+before submitting again. A stale manifest or exact question UUID prevents a second
+successful append. No automatic full-database sync or ordinary Save-to-live behavior.
