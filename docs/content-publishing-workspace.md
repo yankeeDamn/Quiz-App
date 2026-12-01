@@ -1,0 +1,7 @@
+# Dedicated Content Sync workspace
+
+Open /admin/content-sync or the Admin Studio sidebar. The existing mock manager now links to this workspace. The production label becomes Incoming Releases & Audit History when NEXT_PUBLIC_APP_ENV=production. Set NEXT_PUBLIC_APP_ENV=staging on the staging frontend. The frontend refuses cross-environment write controls on a missing or mismatched frontend environment; the existing backend authorization and signing controls remain authoritative.
+
+Existing supported operations only: reviewed Pro mock additions and conditional rollback, private new study/certification editions and new ebooks (with the existing PDF and publication constraints). General question-bank synchronization, Free mock synchronization, edits to existing study editions/ebooks, and Jobs synchronization are not implemented by this PR. No automatic synchronization.
+
+The new human-admin production-only GET /api/v1/admin/content-promotion/release-history summarizes both local audit ledgers, including missing-ledger state. It reads at most 100 entries from each ledger, returns at most 100 combined entries, and works with receiving disabled. Existing production local editors, authentication, student/payment behavior and content data remain unchanged. No migration, deployment, content transfer, publication or production flag activation is authorized by this PR. Issue #131 remains open.

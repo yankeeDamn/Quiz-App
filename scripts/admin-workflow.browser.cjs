@@ -99,6 +99,8 @@ async function intercept(route){
   await page.waitForURL('**/admin/mocks');
   const manager=page.getByRole('region',{name:'Mock definitions manager',exact:true});
   await manager.getByText('13 of 13 definitions',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Open Content Sync & Publishing Center',exact:true}).click();
+  await page.waitForURL('**/admin/content-sync');
   const promotion=page.getByRole('region',{name:'Content promotion preflight'});
   await promotion.getByText('Preview only · Staging · Production writes disabled',{exact:true}).waitFor();
   assert.equal(await promotion.getByRole('button',{name:'Publish reviewed additions to production'}).count(),0);
@@ -106,6 +108,9 @@ async function intercept(route){
   await inventory.getByRole('button',{name:'Inspect local content'}).click();
   await inventory.getByRole('heading',{name:'Ebooks (0)',exact:true}).waitFor();
   assert.equal(await inventory.getByRole('button',{name:'Compare production metadata'}).count(),0);
+  assert.equal(await navigation.getByRole('link',{name:'Content Sync & Publishing Center',exact:true}).getAttribute('aria-current'),'page');
+  await navigation.getByRole('link',{name:'Mock Tests & Exam Builder',exact:true}).click();
+  await manager.getByText('13 of 13 definitions',{exact:true}).waitFor();
 
   assert.equal(await manager.getByRole('button',{name:'Next mock page',exact:true}).isDisabled(),false);
   await manager.getByRole('button',{name:'Next mock page',exact:true}).click();

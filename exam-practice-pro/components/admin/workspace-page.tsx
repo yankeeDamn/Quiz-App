@@ -6,7 +6,7 @@ import { MonetizationTab } from '@/components/admin/monetization-tab';
 import { Suspense, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight, ChevronRight, CreditCard, FileQuestion, GraduationCap, ShieldCheck, LayoutDashboard, Plus } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, CreditCard, FileQuestion, GraduationCap, ShieldCheck, LayoutDashboard, Plus, RefreshCw } from 'lucide-react';
 import { CommandPalette } from '@/components/ui/command-palette';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -19,9 +19,11 @@ import { QuestionsTab } from '@/components/admin/questions-tab';
 import { TestsTab } from '@/components/admin/tests-tab';
 import { PracticeLibraryTab } from '@/components/admin/practice-library-tab';
 import type { AdminSection } from '@/lib/admin';
+import { ContentSyncWorkspace } from '@/components/admin/content-sync-workspace';
 import {PublishingPipeline} from '@/components/admin/publishing-pipeline';
 
 const SECTIONS = [
+  { id:'content-sync', label:process.env.NEXT_PUBLIC_APP_ENV==='production'?'Incoming Releases & Audit History':'Content Sync & Publishing Center', icon:RefreshCw, description:'Inspect content and approved releases. Production writes require explicit environment and server authorization.' },
   { id:'jobs', label:'Jobs Manager', icon:FileQuestion, description:'Review government and private job listings and synchronize approved public sources.' },
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, description: 'Your content, publishing queue and service status at a glance.' },
   { id: 'study-plans', label: 'Study Plans', icon: GraduationCap, description: 'Build syllabus-based plans, preview daily tasks and manage publication.' },
@@ -61,6 +63,7 @@ function WorkspaceContent({initialSection}:{initialSection:AdminSection}) {
                 <Button variant="outline" className="min-h-11 rounded-xl bg-card" asChild><Link href="/exampro">Open exam hall <ArrowUpRight /></Link></Button>
               </div>
               {(['questions','practice','tests','catalogue','study-plans'] as string[]).includes(section)&&<PublishingPipeline key={section} stage={section==='study-plans'?4:section==='tests'?2:section==='catalogue'?3:1}/>}{section==="overview"&&<CommandMetrics onNavigate={navigate}/>}<section id="admin-section" aria-label={selected.label} className="min-w-0">
+                {section === 'content-sync' && <ContentSyncWorkspace/>}
                 {section === 'jobs' && <AdminJobsManager/>}
                 {section === 'study-plans' && <StudyPlanManager/>}
                 {section === 'monetization' && <MonetizationTab/>}
