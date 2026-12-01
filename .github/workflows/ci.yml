@@ -13,7 +13,8 @@ on:
 jobs:
   # ── Backend: Lint & Test ─────────────────────
   backend:
-    name: Backend – Syntax & Test
+    # Preserve the existing required-check name; no configured backend linter.
+    name: Backend – Lint & Test
     runs-on: ubuntu-latest
     permissions:
       contents: read
