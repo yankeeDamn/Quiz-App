@@ -16,6 +16,7 @@ const suffix=crypto.randomUUID().slice(0,8),slug='promotion-plan-'+suffix,book='
 const actor='owner@example.test';
 const make=data=>({version:1,issuer:'exampro-staging',audience:'exampro-production',action:'draft-transfer',requestId:crypto.randomUUID(),issuedAt:Date.now(),actor,data});
 const send=e=>publisher.receive(e,publisher.signature(e,process.env.CONTENT_PROMOTION_SECRET));
+const publish=(e,revision)=>({...make({transferId:e.requestId,revision,acknowledged:true}),action:'draft-publish'});
 test.before(async()=>{await db.query(fs.readFileSync('src/db/study-plans.sql','utf8'));await db.query(fs.readFileSync('src/db/content-promotion.sql','utf8'));});
 test.after(async()=>{
  try{
@@ -46,6 +47,9 @@ test('new private ebook transfers protected PDF atomically and retains preview a
  assert.equal((await PDFDocument.load(a.preview_bytes)).getPageCount(),2);
  assert.equal((await db.query('SELECT count(*)::int AS n FROM ebook_access WHERE slug=$1',[book])).rows[0].n,0);
  await assert.rejects(require('../src/services/ebooks.service').pdf(book,null),e=>[403,404].includes(e.statusCode));
+ const pub=publish(e,result.revision);
+ const visible=await send(pub);assert.equal(visible.status,'public');
+ assert.equal((await send(pub)).replayed,true);
 });
 test('new study curriculum, tasks and plan transfer stay private and preserve existing editions',async()=>{
  // Build source in same disposable DB, then remove it to simulate an empty target.
@@ -65,7 +69,12 @@ test('new study curriculum, tasks and plan transfer stay private and preserve ex
  assert.equal((await db.query('SELECT verified_at FROM study_syllabuses WHERE id=$1',[sy])).rows[0].verified_at,null);
  assert.equal((await db.query('SELECT status FROM study_topics WHERE id=$1',[stage])).rows[0].status,'draft');
  await assert.rejects(send(make(data)),/draft already exists/);
- await db.query("UPDATE study_plans SET status='published',published_at=now() WHERE id=$1",[first.targetId]);
+ await assert.rejects(send(publish(e,first.revision)),/Not ready to publish/);
+ // Test the real prerequisite review method, then publish through the bridge.
+ const reviewed=await require('../src/services/study-plans.service').reviewPrerequisites({email:actor},first.targetId,{revision:first.revision,acknowledged:true,exam:true,syllabus:true,topics:true});
+ const publishRequest=publish(e,reviewed.revision);
+ assert.equal((await send(publishRequest)).status,'published');
+ assert.equal((await send(publishRequest)).replayed,true);
  const second=await send(make(data));assert.equal(second.edition,2);assert.equal(second.status,'draft');
  assert.equal((await db.query('SELECT status FROM study_plans WHERE id=$1',[first.targetId])).rows[0].status,'published');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM study_tasks WHERE plan_id=$1',[first.targetId])).rows[0].n,1);
