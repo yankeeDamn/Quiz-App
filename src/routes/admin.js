@@ -96,6 +96,7 @@ router.use((req, res, next) => {
 const publisher = require('../services/content-promotion-publisher.service');
 router.post('/content-promotion/receive', adminLimiter, wrap(async(req,res)=>ok(res,await publisher.receive(req.body,req.get('x-content-promotion-signature')))));
 router.use(adminLimiter, requireAdmin);
+router.use('/jobs', require('./jobs').adminRouter);
 
 router.get('/me', (req, res) => ok(res, { via: req.admin.via, email: req.admin.email }));
 router.get('/catalogue', requireHumanReviewer, wrap(async(_req,res)=>ok(res,{tests:await require('../services/mocks.service').listMocks()})));

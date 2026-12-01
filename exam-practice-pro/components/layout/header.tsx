@@ -49,7 +49,7 @@ export function Header() {
             {t('quizzes')}
           </Link>
           <Link href="/study-plans" className="rounded-lg px-1 py-2 text-sm font-semibold text-accent-ink dark:text-accent-ink">Study Plans</Link>
-          <Link href="/government-jobs" className="rounded-lg px-1 py-2 text-sm font-semibold text-accent-ink transition-colors hover:text-accent-ink dark:text-accent-ink">{t('govtJobs')}</Link>
+          <Link href="/jobs" className="rounded-lg px-1 py-2 text-sm font-semibold text-accent-ink transition-colors hover:text-accent-ink dark:text-accent-ink">{t('jobs')}</Link>
           <Link href="/certifications" className="rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:text-accent-ink"> {t('certifications')}</Link>
           <Link
             href="/india-mocks"
@@ -176,7 +176,7 @@ export function Header() {
                   ['/', 'quizzes'],
                   ['/exampro', 'examHall'],
                   ['/certifications', 'certifications'],
-                  ['/government-jobs', 'govtJobs'] as const,
+                  ['/jobs', 'jobs'] as const,
                   ['/india-mocks', 'indiaMocks'],
                   ['/dashboard', 'dashboard'],
                   ['/institutes', 'institutes'],

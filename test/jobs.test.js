@@ -1,0 +1,10 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const j=require('../src/services/jobs.service');
+const sample={track:'it',title:'Python Engineer',organization:'Example',applyUrl:'https://example.com/careers/1'};
+test('validation and safe URLs',()=>{assert.equal(j.normalize(sample).status,'draft');assert.throws(()=>j.normalize({...sample,applyUrl:'javascript:alert(1)'}));assert.throws(()=>j.normalize({...sample,prepLink:'//evil.example'}));assert.throws(()=>j.normalize({...sample,deadlineDate:'2026-02-30'}));});
+test('expiry and deduplication',()=>{const a=j.normalize({...sample,deadlineDate:'2025-12-01',status:'published'});assert.equal(j.effective(a,'2026-01-01').status,'expired');assert.equal(j.dedupe([a,{...a,id:'other'}]).length,1);});
+test('provider defaults and validated board slugs',()=>{assert.deepEqual(j.providers({}).map(p=>p.name),['Jobicy']);assert.deepEqual(j.providers({JOBS_GREENHOUSE_BOARDS:'company,../private'}).map(p=>p.name),['Jobicy','Greenhouse:company']);});
+test('attributed draft import and stripped snippets',()=>{const a=j.mapJob('Jobicy',{jobTitle:'Python Engineer',companyName:'Example',jobGeo:'India',url:'https://jobicy.com/jobs/123',jobExcerpt:'<script>bad()</script><p>Learn Python</p>'});assert.equal(a.status,'draft');assert.equal(a.sourceName,'Jobicy');assert.equal(a.summary,'Learn Python');assert.equal(a.category,'Python & AI');});
+test('provider mapping via mock response',async()=>{const p=j.providers({})[0];const result=await j.fetchProvider(p,async()=>new Response(JSON.stringify({jobs:[{jobTitle:'Engineer',companyName:'Company',url:'https://jobicy.com/jobs/1'}]})));assert.equal(result.length,1);});
