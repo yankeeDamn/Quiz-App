@@ -24,7 +24,7 @@ function verify(envelope,sig,env=process.env,now=Date.now()){
  if(g.side!=='production'||!g.enabled)throw fail('Production publishing is disabled.',404);
  if(!envelope||!HEX.test(sig||'')||!crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(signature(envelope,env.CONTENT_PROMOTION_SECRET),'hex')))throw fail('Invalid publishing signature.',401);
  if(envelope.version!==1||envelope.issuer!=='exampro-staging'||envelope.audience!=='exampro-production'||!Number.isSafeInteger(envelope.issuedAt)||Math.abs(now-envelope.issuedAt)>120000||!allowedActor(envelope.actor,env))throw fail('Invalid or expired publishing authorization.',403);
- if(!UUID.test(envelope.requestId||'')||!['append','rollback'].includes(envelope.action))throw fail('Invalid publishing request.',400);
+ if(!UUID.test(envelope.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory'].includes(envelope.action))throw fail('Invalid publishing request.',400);
  return envelope;
 }
 function validateAppend(data){
@@ -51,6 +51,13 @@ function nextSections(snap,data,topic,rows){
 }
 async function receive(envelope,sig){
  verify(envelope,sig);
+ if(envelope.action==='manifest')return pre.manifest(envelope.data?.targetId);
+ if(envelope.action==='history')return {events:await history()};
+ if(envelope.action==='inventory')return require('./content-promotion-inventory.service').inventory();
+ if(envelope.action==='catalogue'){
+   const tests=await require('./content.service').listTests();
+   return {tests:tests.filter(t=>t.active&&t.liveInCatalogue&&t.tier==='premium'&&!isFullCglMock(t)).map(t=>({id:t.id,name:t.name}))};
+ }
  const db=require('../config/database');
  const client=await db.getClient();
  const data=envelope.data;
@@ -110,7 +117,8 @@ async function receive(envelope,sig){
 async function send(input,actor){
  const env=process.env,g=gate(env);
  if(g.side!=='staging'||!g.enabled||!allowedActor(actor,env))throw fail('Staging production publishing is disabled or not authorized.',403);
- if(!input||input.confirmProduction!==true||!UUID.test(input.requestId||'')||!['append','rollback'].includes(input.action))throw fail('Explicit production confirmation and request ID required.',400);
+ if(!input||!UUID.test(input.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory'].includes(input.action))throw fail('Valid promotion request required.',400);
+ if(['append','rollback'].includes(input.action)&&input.confirmProduction!==true)throw fail('Explicit production confirmation required.',400);
  let data;
  if(input.action==='append'){
    const ids=pre.validateSelection(input.questionIds);
@@ -121,10 +129,13 @@ async function send(input,actor){
    const questions=ids.map((id,i)=>{const q=byId.get(id);if(!q||workflow.revision(q)!==input.revisions[i])throw fail('Staging question changed. Compare again.');return {...q,revision:input.revisions[i]};});
    data={targetId:input.targetId,targetRevision:input.targetRevision,sectionIndex:input.sectionIndex,questions};
    validateAppend(data);
- }else{
+ }else if(input.action==='rollback'){
    if(!UUID.test(input.sourceId||'')||!HEX.test(input.targetRevision||''))throw fail('Invalid rollback request.',400);
    data={sourceId:input.sourceId,targetRevision:input.targetRevision};
- }
+ }else if(input.action==='manifest'){
+   if(!SLUG.test(input.targetId||''))throw fail('Invalid target mock.',400);
+   data={targetId:input.targetId};
+ }else{data={};}
  const url=new URL(env.CONTENT_PROMOTION_PRODUCTION_ORIGIN||'https://invalid.invalid');
  if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash||url.hostname==='invalid.invalid')throw fail('Configure an exact HTTPS production API origin.',503);
  const envelope={version:1,issuer:'exampro-staging',audience:'exampro-production',issuedAt:Date.now(),requestId:input.requestId,actor,action:input.action,data};
