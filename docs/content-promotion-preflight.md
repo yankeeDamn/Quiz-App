@@ -22,10 +22,21 @@ all live acceptance gates have passed.
 - Durable production audit record and request-id idempotency; rollback restores the
   old mapping only if the mock is unchanged. Added questions remain in the DB to preserve
   references and snapshots. Reusing a retained UUID requires a separately designed workflow.
-- Read-only dependency inventory and metadata comparison for study plans (including IT
-  certifications) and ebooks. These types are NOT transferable/publishable through this
-  bridge yet. Plan versions must preserve enrollments, task IDs and syllabus references;
-  ebooks require a verified protected PDF transfer and paywall checks.
+- Study plans (government exams and IT certifications): transfer a new private edition,
+  creating missing syllabus/exam graphs as drafts with verification reset. Existing
+  curriculum must match; linked resources, mocks and question dependencies must already
+  exist and match. Existing drafts and live editions are never overwritten. Production
+  readiness and prerequisite review remain mandatory.
+- Ebooks: new non-bundled slugs only; create private draft and optionally copy a private
+  PDF (up to 500,000 bytes) while regenerating its preview using the existing PDF service.
+  Existing books, external PDFs, larger files and conflicting dependencies require
+  the existing editors. No access grants or learner history are transferred.
+- After reviewing the actual production draft, the signed bridge can check its readiness
+  and explicitly publish the exact current revision via the original study or ebook
+  publication validators; transfer and publication are audited in the same transaction
+  as their respective writes. Ordinary saves never publish across environments.
+- Content packages are bounded to 850 KB under the existing admin request limit.
+  No blanket synchronization of databases, pricing, payments, or student information.
 
 ## Operational configuration (NOT applied)
 
@@ -58,7 +69,8 @@ stop live writes.
   detection, protected mock, simulated transaction failure and metadata inventory.
 - New local-only CI PostgreSQL fixture: append, repeat request, changed request rejection,
   stale target rejection, actual catalogue and rollback, retained question IDs, unchanged
-  in-progress and completed attempts.
+  in-progress and completed attempts. Additional disposable PostgreSQL tests cover
+  curriculum transfer, dependency conflicts, private PDF preview and guarded publication.
 - Pending live isolated two-environment acceptance: independently verify DB endpoints,
   role denial, source edit after preview, network failure/retry and concurrent updates;
   test real free/Pro access, existing paid purchase, attempt/resume/grading, study plan
