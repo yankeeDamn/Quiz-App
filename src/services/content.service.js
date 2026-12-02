@@ -268,7 +268,7 @@ class ContentService {
    * active topics and active question rows at every configured position.
    * This check never updates publication or content flags.
    */
-  async publicationReadiness(definition) {
+  async publicationReadiness(definition, executor = db) {
     const sections = definition?.sections;
     if (!Array.isArray(sections) || !sections.length ||
         sections.some(s => !Array.isArray(s.parts) || !s.parts.length)) {
@@ -281,8 +281,8 @@ class ContentService {
     }
     const topicIds = [...new Set(parts.map(p => p.topic))];
     const [topics, questions] = await Promise.all([
-      db.query('SELECT id, name, category, active FROM mock_topics WHERE id = ANY($1::text[])', [topicIds]),
-      db.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier,
+      executor.query('SELECT id, name, category, active FROM mock_topics WHERE id = ANY($1::text[])', [topicIds]),
+      executor.query(`SELECT topic_id, position, question, options, answer, explanation, review_status, reviewed_at, access_tier,
            ARRAY(SELECT m.id FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') p WHERE m.tier IN ('premium','pro') AND p->>'topic'=mock_questions.topic_id AND mock_questions.position >= (p->>'from')::int AND mock_questions.position < (p->>'to')::int) AS reserved_by
          FROM mock_questions WHERE topic_id = ANY($1::text[]) AND active ORDER BY topic_id, position`, [topicIds]),
     ]);
