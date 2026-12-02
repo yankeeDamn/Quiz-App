@@ -60,7 +60,7 @@ export function EbookMonetizationControls({
       </div>
       <div className={`grid gap-6 p-5 ${compact ? "xl:grid-cols-3" : "lg:grid-cols-3"}`}>
         <fieldset className="min-w-0 space-y-3" disabled={locked || (bundled && !book.revision)}>
-          <legend className="mb-2 text-sm font-bold">Reader access</legend>
+          <legend className="mb-2 text-sm font-bold">Chapter access</legend>
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={book.studyProOnly === true} disabled={locked || bundled || !!book.revision} onChange={event => onCommit({studyProOnly:event.target.checked, ...(event.target.checked ? {accessLevel:"pro" as const}: {})})}/>Study Plans: Pro subscribers only (choose before creating)</label>
           <div className="flex rounded-xl border border-border bg-surface-2 p-1 dark:border-border dark:bg-surface-2">
             {(["free", "pro"] as const).map((level) => (

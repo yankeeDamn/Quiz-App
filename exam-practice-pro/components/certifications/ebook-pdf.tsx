@@ -82,7 +82,7 @@ function PdfViewer({ book }: { book: EbookTrack }) {
     {url?<>
       <iframe title={`${book.title} PDF`} src={url} className="h-[75dvh] w-full rounded-xl border" referrerPolicy="no-referrer"/>
       {preview&&<>
-        <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2}/>
+        <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} pdfOnly={book.pdfOnlyPro===true&&!book.chapterOnlyPro}/>
         <button className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 text-sm font-bold text-accent-ink shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft dark:border-border dark:bg-background dark:text-accent-ink" onClick={()=>setRefresh(n=>n+1)}><RefreshCw className="h-4 w-4"/> Already paid? Check access</button>
       </>}
       {book.allowFullPdfDownload&& !preview && <a className="inline-flex min-h-11 items-center rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-accent-ink shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft dark:border-border dark:bg-background dark:text-accent-ink" href={book.pdfUrl?.startsWith('https://')?book.pdfUrl:`/api/ebooks/${book.slug}/download`}>Download PDF</a>}

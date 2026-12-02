@@ -169,6 +169,7 @@ function ReaderSession({
       if (result.data) {
         setBook(result.data.ebook);
         setError("");
+        setIndex(i=>Math.min(i,Math.max(0,result.data.ebook.chapters.length-1)));
         const nextBook=result.data.ebook;
         const requested=new URL(window.location.href).searchParams.get("chapter")||initialChapter;
         if(requested){
@@ -204,8 +205,9 @@ function ReaderSession({
       active = false;
     };
   }, [slug, identity, reload, initialChapter]);
+  const hasBook=!!book;
   useEffect(() => {
-    if (!book) return;
+    if (!hasBook) return;
     const refreshAccess = () => setReload((value) => value + 1);
     const timer = window.setInterval(refreshAccess, 15000);
     window.addEventListener("focus", refreshAccess);
@@ -213,7 +215,7 @@ function ReaderSession({
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshAccess);
     };
-  }, [!!book]);
+  }, [hasBook]);
   const chapter = book?.chapters[Math.min(index, book.chapters.length - 1)];
   const outline=book?.chapterOutline??book?.chapters??[];
   const ids = new Set(outline.map(c => c.id));
@@ -445,7 +447,7 @@ function ReaderSession({
           </div>
         </aside>
         <article className="min-w-0 bg-background px-5 py-8 sm:px-10 lg:px-14">
-          {gated && !lockedTarget && <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={book.monetization?.requireProForPdf===false} />}
+          {gated && !lockedTarget && !book.chapterOnlyPro && <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={book.monetization?.requireProForPdf===false} />}
           <div className="mb-6 flex flex-wrap gap-2 ebook-print-tools">
             <button
               type="button"
@@ -693,7 +695,8 @@ function ReaderSession({
           onSaved={() => setReload((value) => value + 1)}
         />
       )}{" "}
-      {exam && (
+      {exam && book.chapterOnlyPro && gated && !resumeId && <section role="dialog" aria-label="Unlock assessment" className="fixed inset-0 z-50 grid place-items-center overflow-auto bg-black/60 p-4"><div className="w-full max-w-lg rounded-xl bg-background p-4"><button type="button" className="rounded-lg border p-2" onClick={()=>setExam(false)}>Close</button><EbookUpgradeGate previewPages={book.freePreviewPages??2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={!book.pdfOnlyPro}/></div></section>}
+      {exam && (!book.chapterOnlyPro || !gated || !!resumeId) && (
         <EbookAssessment
           key={identity}
           book={book}

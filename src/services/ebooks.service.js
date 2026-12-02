@@ -572,8 +572,8 @@ function createEbooksService(db = database, clock = Date.now) {
       if (chapterOnlyPro) {
         if (document.accessLevel !== "free") fail("Independent chapter access uses the existing Free edition.");
         document.chapterOnlyPro = true;
-        document.freePreviewChapters = freePreviewChapters;
       }
+      if (previousAccess) document.freePreviewChapters = freePreviewChapters;
       if (pdfOnlyPro) {
         if (document.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`)
           fail("Disable PDF-only Pro access explicitly before removing or replacing the protected PDF link.");
