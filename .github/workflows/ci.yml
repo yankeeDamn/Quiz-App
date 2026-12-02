@@ -86,6 +86,11 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
           ADMIN_UI_ARTIFACT_DIR: ${{ github.workspace }}/test-results/admin-workflow
 
+      - name: Test responsive daily challenge dialog
+        run: node scripts/daily-challenge.browser.cjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
+
       - name: Test synthetic institute workspace interactions
         run: node scripts/institute-workspace.browser.cjs
         env:
@@ -158,6 +163,11 @@ jobs:
           npm run db:migrate
       - name: Test real OAuth middleware, ACLs and persisted results
         run: node --test test/ebooks-postgres.integration.js test/content-review-postgres.integration.js test/question-workflow-postgres.integration.js
+      - name: Test Jobs API authorization and draft lifecycle
+        run: node --test test/jobs-postgres.integration.js
+        env:
+          JOBS_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+
       - name: Test Study Plans authorization, publication and progress
         run: node --test test/study-plans-postgres.integration.js
         env:
