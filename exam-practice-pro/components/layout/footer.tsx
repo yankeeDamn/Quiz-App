@@ -28,7 +28,7 @@ export function Footer() {
             >
               Home
             </Link>
-            <Link href="/government-jobs" className="transition-colors hover:text-foreground">Govt Jobs</Link>
+            <Link href="/jobs" className="transition-colors hover:text-foreground">Jobs</Link>
             <Link href="/certifications" className="transition-colors hover:text-foreground">Build your IT career</Link>
             
             <Link

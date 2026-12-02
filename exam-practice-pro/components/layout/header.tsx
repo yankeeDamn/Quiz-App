@@ -72,7 +72,7 @@ export function Header() {
           <Link href="/" className="rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('quizzes')}</Link>
           <Link href="/india-mocks" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{language === 'en' ? 'Govt Mocks' : t('indiaMocks')}</Link>
           <Link href="/certifications" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{language === 'en' ? 'IT Career & Ebooks' : t('certifications')}</Link>
-          <Link href="/government-jobs" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{language === 'en' ? 'Jobs' : t('govtJobs')}</Link>
+          <Link href="/jobs" className="truncate rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('jobs')}</Link>
           <Link href="/study-plans" className="rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">Study Plans</Link>
           <Link href="/pricing" className="flex items-center gap-1 rounded-lg px-1.5 py-2 text-xs font-medium text-muted-foreground hover:text-accent-ink xl:text-sm">{t('pricing')} <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">Pro</span></Link>
           <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
@@ -194,7 +194,7 @@ export function Header() {
                   ['/', 'quizzes'],
                   ['/exampro', 'examHall'],
                   ['/certifications', 'certifications'],
-                  ['/government-jobs', 'govtJobs'] as const,
+                  ['/jobs', 'jobs'] as const,
                   ['/india-mocks', 'indiaMocks'],
                   ['/dashboard', 'dashboard'],
                   ['/institutes', 'institutes'],

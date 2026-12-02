@@ -33,6 +33,7 @@ router.use('/admin/study-plans', require('./study-plans').adminRouter);
 router.use('/admin', adminRoutes);
 router.use('/beta', betaRoutes);
 router.use('/cashfree', cashfreeRoutes);
+router.use('/jobs', require('./jobs').router);
 router.use('/government-jobs', governmentJobsRoutes);
 router.use('/government-job-applications', governmentJobApplicationsRoutes);
 router.use('/auth', authRoutes);
