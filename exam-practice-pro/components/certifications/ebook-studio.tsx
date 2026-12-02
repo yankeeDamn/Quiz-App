@@ -20,6 +20,7 @@ import {
   EbookBackup,
 } from "./ebook-command-panels";
 import { PdfSettings } from "./ebook-pdf";
+import { ProEditionCreator } from "./pro-edition-creator";
 import { EbookMonetizationControls, type EbookAccessPatch } from "./ebook-monetization-controls";
 import { LessonMarkdown, CodeExample } from "./lesson-content";
 import { Field } from "@/components/admin/ui";
@@ -908,6 +909,23 @@ export function EbookStudio({
                   busy={accessBusy || busy}
                   onCommit={(patch) => void commitAccess(patch)}
                 />
+                {owner && book.isBundledPublicEdition && book.revision && (
+                  <ProEditionCreator key={book.slug + ":" + book.revision} book={book}
+                    disabled={busy || accessBusy || dirty}
+                    onBusyChange={setBusy}
+                    onCreated={(created, message) => {
+                      setBook(created);
+                      setSelected(created.slug);
+                      setChapterIndex(0);
+                      setBulk(toBulk(created));
+                      setDirty(false);
+                      setInventoryVersion((v) => v + 1);
+                      setTab("content");
+                      notify(message);
+                      onSaved();
+                    }}
+                  />
+                )}
                 <Field label="Summary">
                   <textarea
                     className={input}

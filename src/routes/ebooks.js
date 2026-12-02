@@ -208,6 +208,12 @@ function createRouters(books = service, identity = authenticateNextAuth) {
       }),
     ),
   );
+  adminRouter.post(
+    "/:slug/pro-edition",
+    wrap(async (req, res) =>
+      ok(res, await books.createProEdition(req.params.slug, req.body, req.user)),
+    ),
+  );
   adminRouter.put(
     "/:slug",
     wrap(async (req, res) =>

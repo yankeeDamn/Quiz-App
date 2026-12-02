@@ -530,6 +530,76 @@ function createEbooksService(db = database, clock = Date.now) {
     }
     return value;
   }
+  // Owner-only edition fork: source content and all existing learner records stay intact.
+  // Use the same book validator and protected PDF storage as normal Ebook Studio.
+  async function createProEdition(sourceSlug, input, user) {
+    if (!isOwnerAdmin(user)) fail("Only an owner administrator can create Pro editions.", 403);
+    if (!input || input.acknowledged !== true || !Number.isInteger(input.sourceRevision))
+      fail("Review the saved source revision and confirm private edition creation.");
+    const slug = input.slug;
+    if (typeof slug !== "string" || !SLUG.test(slug) || slug === sourceSlug || SEEDS.has(slug))
+      fail("Choose a new, unique, non-bundled ebook slug.");
+    if (!Number.isInteger(input.freePreviewPages) || input.freePreviewPages < 1 || input.freePreviewPages > 20)
+      fail("Preview pages must be an integer from 1 to 20.");
+    if (typeof input.allowFullPdfDownload !== "boolean" || typeof input.copyUploadedPdf !== "boolean")
+      fail("Choose the PDF copy and download settings.");
+    return transaction(async (client) => {
+      const { row } = await read(sourceSlug, user, client, true);
+      const access = accessFields(row);
+      if (!SEEDS.has(sourceSlug) || access.accessLevel !== "free" || row.visibility !== "public")
+        fail("Only an existing bundled public Free edition can be copied.");
+      if (row.revision !== input.sourceRevision)
+        fail("The source ebook changed. Reload before creating a Pro edition.", 409, "EBOOK_CONFLICT");
+      if ((await client.query("SELECT 1 FROM ebooks WHERE slug=$1", [slug])).rowCount)
+        fail("This ebook slug is already in use.", 409, "EBOOK_CONFLICT");
+      // Do not copy public PDF URLs, external storage keys, grants or linked exam IDs.
+      // The new slug generates independent assessment IDs in validateBook.
+      const document = validateBook({
+        ...row.document, slug, title: input.title, visibility: "admin_only",
+        accessLevel: "pro", studyProOnly: false, isBundledPublicEdition: false,
+        freePreviewPages: input.freePreviewPages,
+        allowFullPdfDownload: input.allowFullPdfDownload,
+        allowPdfDownload: input.allowFullPdfDownload,
+        linkedMockTestId: "", pdfUrl: "", pdfFileName: "",
+        fullPdfStorageKey: null, previewPdfStorageKey: null,
+      }, slug);
+      let asset = null, preview = null;
+      if (input.copyUploadedPdf) {
+        asset = (await client.query("SELECT filename,bytes FROM ebook_pdf_assets WHERE slug=$1", [sourceSlug])).rows[0] || null;
+        if (asset) {
+          if (!Buffer.isBuffer(asset.bytes) || asset.bytes.length < 8 || asset.bytes.length > 3 * 1024 * 1024 ||
+              asset.bytes.subarray(0,5).toString() !== "%PDF-")
+            fail("The source PDF is invalid or exceeds the upload limit; create without the PDF and upload a valid file.");
+          try {
+            preview = await require("./ebook-pdf-preview").createPdfPreview(asset.bytes, document.freePreviewPages);
+          } catch (error) {
+            if (error.statusCode === 503) throw error;
+            fail("The source PDF could not be processed. Create without the PDF and upload a valid, unencrypted file.");
+          }
+          document.pdfUrl = `/api/v1/ebooks/${slug}/pdf`;
+          document.pdfFileName = asset.filename;
+          document.fullPdfStorageKey = `postgres://ebook_pdf_assets/${slug}/full`;
+          document.previewPdfStorageKey = `postgres://ebook_pdf_assets/${slug}/preview`;
+        }
+      }
+      const saved = (await client.query(
+        `INSERT INTO ebooks(slug,document,visibility,access_level,free_preview_pages,
+          allow_full_pdf_download,full_pdf_storage_key,preview_pdf_storage_key,is_bundled_public_edition)
+         VALUES($1,$2,'admin_only','pro',$3,$4,$5,$6,false) RETURNING *`,
+        [slug, JSON.stringify({...document, ownerEmail: emailOf(user)}), document.freePreviewPages,
+         document.allowFullPdfDownload, document.fullPdfStorageKey, document.previewPdfStorageKey],
+      )).rows[0];
+      if (asset) await client.query(
+        "INSERT INTO ebook_pdf_assets(slug,filename,bytes,preview_bytes,preview_pages) VALUES($1,$2,$3,$4,$5)",
+        [slug, asset.filename, asset.bytes, preview, document.freePreviewPages],
+      );
+      return {
+        ebook: present(saved, permissions(saved, user)),
+        pdfCopied: !!asset,
+        publicPdfOmitted: !asset && !!row.document.pdfUrl,
+      };
+    });
+  }
   async function save(slug, raw, user, create = false) {
     if (create && !isOwnerAdmin(user))
       fail("Only an owner administrator can create ebooks.", 403);
@@ -1129,6 +1199,7 @@ function createEbooksService(db = database, clock = Date.now) {
     list,
     adminList,
     adminGet,
+    createProEdition,
     updateAccess,
     updateVisibility,
     updateVisibilityInTransaction,
