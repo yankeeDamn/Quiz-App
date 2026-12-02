@@ -169,8 +169,8 @@ function ReaderSession({
       if (result.data) {
         setBook(result.data.ebook);
         setError("");
-        setIndex(i=>Math.min(i,Math.max(0,result.data.ebook.chapters.length-1)));
         const nextBook=result.data.ebook;
+        setIndex(i=>Math.min(i,Math.max(0,nextBook.chapters.length-1)));
         const requested=new URL(window.location.href).searchParams.get("chapter")||initialChapter;
         if(requested){
           const visible=nextBook.chapters.findIndex(c=>c.id===requested);
@@ -240,11 +240,15 @@ function ReaderSession({
     setLockedTarget(id);setView("interactive");
     const url=new URL(window.location.href);url.searchParams.set("chapter",id);url.searchParams.delete("attempt");window.history.replaceState(window.history.state,"",url);
   };
+  const openAssessment=()=>{
+    if(book?.chapterOnlyPro&&gated){setLockedTarget("assessment");setView("interactive");}
+    else setExam(true);
+  };
   const goNext=()=>{
     if(!book)return;
     if(index<book.chapters.length-1)navigate(index+1);
     else if(lockedChapters.length)openLocked(lockedChapters[0].id);
-    else setExam(true);
+    else openAssessment();
   };
   const saveProgress = (next: EbookProgress) => {
     const clean = {
@@ -437,7 +441,7 @@ function ReaderSession({
               <button
                 type="button"
                 className="mt-3 min-h-10 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"
-                onClick={() => setExam(true)}
+                onClick={openAssessment}
               >
                 {percent >= 80
                   ? "Start Certification Exam"
@@ -486,7 +490,7 @@ function ReaderSession({
             <button
               type="button"
               className="rounded-lg border p-3 text-xs font-semibold"
-              onClick={() => setExam(true)}
+              onClick={openAssessment}
             >
               Take Certification Exam
             </button>
@@ -695,8 +699,7 @@ function ReaderSession({
           onSaved={() => setReload((value) => value + 1)}
         />
       )}{" "}
-      {exam && book.chapterOnlyPro && gated && !resumeId && <section role="dialog" aria-label="Unlock assessment" className="fixed inset-0 z-50 grid place-items-center overflow-auto bg-black/60 p-4"><div className="w-full max-w-lg rounded-xl bg-background p-4"><button type="button" className="rounded-lg border p-2" onClick={()=>setExam(false)}>Close</button><EbookUpgradeGate previewPages={book.freePreviewPages??2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={!book.pdfOnlyPro}/></div></section>}
-      {exam && (!book.chapterOnlyPro || !gated || !!resumeId) && (
+      {exam && (
         <EbookAssessment
           key={identity}
           book={book}
