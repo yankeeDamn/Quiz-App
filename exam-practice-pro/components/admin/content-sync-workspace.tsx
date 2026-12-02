@@ -33,7 +33,7 @@ export function ContentSyncWorkspace(){
    </div>
    <p className="text-sm text-muted-foreground">The databases stay separate. Ordinary saves never publish across environments. Connection and authorization are checked below; no write is triggered by opening this page.</p>
    <div className="grid gap-2 sm:grid-cols-2">
-    <div className="rounded-lg border p-3 text-sm"><strong>Existing Pro mocks</strong><p className="text-muted-foreground">Reviewed additions, revision checks and supported rollback.</p></div>
+    <div className="rounded-lg border p-3 text-sm"><strong>Existing Pro mocks &amp; new Free / Pro mocks</strong><p className="text-muted-foreground">Reviewed additions, private complete mock packages, revision checks and supported rollback.</p></div>
     <div className="rounded-lg border p-3 text-sm"><strong>Study plans, certifications &amp; ebooks</strong><p className="text-muted-foreground">Eligible new private drafts only; publication requires review.</p></div>
     <div className="rounded-lg border p-3 text-sm"><strong>General Free / Pro question bank</strong><p className="text-muted-foreground">Standalone cross-environment sync is not available. Use the local editor.</p><Button variant="link" asChild><Link href="/admin/questions">Question bank</Link></Button></div>
     <div className="rounded-lg border p-3 text-sm"><strong>Jobs portal</strong><p className="text-muted-foreground">Cross-environment sync is not available. Use the local Jobs Manager.</p><Button variant="link" asChild><Link href="/admin?section=jobs">Jobs Manager</Link></Button></div>

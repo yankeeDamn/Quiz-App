@@ -190,6 +190,11 @@ jobs:
         run: node --test test/content-promotion-draft-postgres.integration.js
         env:
           PROMOTION_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+      - name: Test complete Free and Pro mock releases on disposable PostgreSQL
+        run: node --test test/content-mock-release-postgres.integration.js
+        env:
+          PROMOTION_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+
       - name: Test Study Plans authorization, publication and progress
         run: node --test test/study-plans-postgres.integration.js
         env:

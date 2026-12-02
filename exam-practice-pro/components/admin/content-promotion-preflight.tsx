@@ -5,6 +5,7 @@ import { admin, type AdminQuestion, type AdminTest, type AdminTopic } from '@/li
 import { Button } from '@/components/ui/button';
 import { card, input } from './ui';
 import { ContentPromotionInventory } from './content-promotion-inventory';
+import { NewMockRelease } from './new-mock-release';
 import { ProductionReleaseHistory } from './production-release-history';
 
 type Status = {environment:'production'|'staging'|'unconfigured';mode:'preview-only';canPublish:boolean};
@@ -137,5 +138,5 @@ export function ContentPromotionPreflight({tests,topics,expectedEnvironment}:{te
     {published&&<p role="status" className="text-sm font-medium">{published}</p>}
     {status.canPublish&&<div className="space-y-2 border-t pt-4"><Button type="button" variant="outline" disabled={busy} onClick={()=>void execute('history')}>Load production audit history</Button>{events.map(event=><div key={event.request_id} className="space-y-1 rounded-lg border p-3 text-sm"><strong>{event.target_id} · {event.action}</strong><p>{event.result.before} → {event.result.after} questions · {event.created_at}</p><p className="break-all text-xs text-muted-foreground">{event.request_id}</p>{event.action==='append'&&!events.some(e=>e.source_id===event.request_id)&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void execute('rollback',event.request_id,event.result.revision)}>Rollback this update</Button>}</div>)}</div>}
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-  </section>{production?<ProductionReleaseHistory/>:<ContentPromotionInventory canCompare={status.canPublish}/>}</>;
+  </section><NewMockRelease tests={tests} production={production} canPublish={status.canPublish}/>{production?<ProductionReleaseHistory/>:<ContentPromotionInventory canCompare={status.canPublish}/>}</>;
 }

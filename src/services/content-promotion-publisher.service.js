@@ -29,7 +29,7 @@ function verify(envelope,sig,env=process.env,now=Date.now()){
  if(g.side!=='production'||!g.enabled)throw fail('Production publishing is disabled.',404);
  if(!envelope||!HEX.test(sig||'')||!crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(signature(envelope,env.CONTENT_PROMOTION_SECRET),'hex')))throw fail('Invalid publishing signature.',401);
  if(envelope.version!==1||envelope.issuer!=='exampro-staging'||envelope.audience!=='exampro-production'||!Number.isSafeInteger(envelope.issuedAt)||Math.abs(now-envelope.issuedAt)>120000||!allowedActor(envelope.actor,env))throw fail('Invalid or expired publishing authorization.',403);
- if(!UUID.test(envelope.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history'].includes(envelope.action))throw fail('Invalid publishing request.',400);
+ if(!UUID.test(envelope.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history','mock-transfer','mock-publish','mock-rollback','mock-status','mock-history'].includes(envelope.action))throw fail('Invalid publishing request.',400);
  return envelope;
 }
 function validateAppend(data){
@@ -56,6 +56,7 @@ function nextSections(snap,data,topic,rows){
 }
 async function receive(envelope,sig){
  verify(envelope,sig);
+ if(envelope.action.startsWith('mock-'))return require('./content-mock-release.service').receive(envelope);
  if(envelope.action==='draft-history')return {events:await require('./content-promotion-draft-transfer.service').history()};
  if(envelope.action==='draft-status')return require('./content-promotion-draft-transfer.service').status(envelope.data?.transferId,envelope.actor);
  if(envelope.action==='draft-publish')return require('./content-promotion-draft-transfer.service').publish(envelope);
@@ -126,8 +127,8 @@ async function receive(envelope,sig){
 async function send(input,actor){
  const env=process.env,g=gate(env);
  if(g.side!=='staging'||!g.enabled||!allowedActor(actor,env))throw fail('Staging production publishing is disabled or not authorized.',403);
- if(!input||!UUID.test(input.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history'].includes(input.action))throw fail('Valid promotion request required.',400);
- if(['append','rollback','draft-transfer','draft-publish'].includes(input.action)&&input.confirmProduction!==true)throw fail('Explicit production confirmation required.',400);
+ if(!input||!UUID.test(input.requestId||'')||!['append','rollback','catalogue','manifest','history','inventory','draft-transfer','draft-publish','draft-status','draft-history','mock-transfer','mock-publish','mock-rollback','mock-status','mock-history'].includes(input.action))throw fail('Valid promotion request required.',400);
+ if(['append','rollback','draft-transfer','draft-publish','mock-transfer','mock-publish','mock-rollback'].includes(input.action)&&input.confirmProduction!==true)throw fail('Explicit production confirmation required.',400);
  let data;
  if(input.action==='append'){
    const ids=pre.validateSelection(input.questionIds);
@@ -150,6 +151,25 @@ async function send(input,actor){
    const transfer=require('./content-promotion-draft-transfer.service');
    data=await transfer.source(input.kind,input.sourceId);
    if(transfer.digest(data)!==input.sourceRevision)throw fail('Source content changed; inspect again.');
+ }else if(input.action==='mock-transfer'){
+   if(!HEX.test(input.sourceRevision||''))throw fail('Inspect the source mock first.',400);
+   const release=require('./content-mock-release.service');
+   const pack=await release.source(input.sourceId);
+   const revision=release.summary(pack).revision;
+   if(revision!==input.sourceRevision)throw fail('Staging mock changed; inspect again.');
+   data={package:pack,revision};
+ }else if(input.action==='mock-status'||input.action==='mock-publish'||input.action==='mock-rollback'){
+   if(!UUID.test(input.transferId||''))throw fail('Invalid mock transfer ID.',400);
+   if(input.action==='mock-status')data={transferId:input.transferId};
+   else{
+    if(input.acknowledged!==true||!HEX.test(input.revision||''))throw fail('Review the exact production revision and acknowledge.',400);
+    if(input.action==='mock-publish'){
+     const release=require('./content-mock-release.service');
+     const current=await release.source(input.sourceId);
+     if(release.summary(current).revision!==input.revision)throw fail('Staging mock changed after transfer; publication blocked.');
+    }
+    data={transferId:input.transferId,revision:input.revision,acknowledged:true};
+   }
  }else if(input.action==='manifest'){
    if(!SLUG.test(input.targetId||''))throw fail('Invalid target mock.',400);
    data={targetId:input.targetId};
