@@ -353,7 +353,7 @@ export function PdfSettings({
         Enable compact cheat-sheet view
       </label>
 
-      {book.accessLevel === "free" && book.visibility === "public" && (
+      {book.accessLevel === "free" && !book.pdfOnlyPro && book.visibility === "public" && (
         <label className="grid gap-2 text-sm font-semibold">
           Optional public hosted PDF URL
           <input

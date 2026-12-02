@@ -101,6 +101,7 @@ async function sourceEbook(c,slug){
  v.slug(slug);
  const b=await one(c,'SELECT * FROM ebooks WHERE slug=$1 AND NOT archived',[slug]);
  if(b.is_bundled_public_edition)throw fail('Bundled public editions remain managed by their existing workflow.');
+ if(b.document.pdfOnlyPro===true)throw fail('Independent PDF access policies must be applied in the destination Ebook Studio; cross-environment transfer is not supported.');
  const assets=await rows(c,'SELECT filename,bytes FROM ebook_pdf_assets WHERE slug=$1',[slug]);
  const asset=assets[0];
  if(asset&&asset.bytes.length>500000)throw fail('PDF exceeds 500 KB transfer limit; use protected production upload.',413);
@@ -155,6 +156,7 @@ async function importEbook(c,data,actor){
  const raw=data.document;
  if(raw?.visibility!=='admin_only')throw fail('Ebook transfer must create a private draft.',400);
  const document=books.validateBook(raw,slug);
+ if(data.document?.pdfOnlyPro===true)throw fail('Independent PDF access policies are not supported by this transfer workflow.');
  if(document.isBundledPublicEdition||document.studyProOnly&&document.accessLevel!=='pro')throw fail('Protected ebook access policy conflict.');
  await c.query('LOCK TABLE ebooks,ebook_pdf_assets,mock_tests IN SHARE ROW EXCLUSIVE MODE');
  if((await rows(c,'SELECT slug FROM ebooks WHERE slug=$1',[slug])).length)throw fail('Production ebook already exists. Use its editor; transfer never overwrites purchases or existing progress.');

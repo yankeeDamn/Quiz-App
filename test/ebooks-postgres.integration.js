@@ -677,3 +677,86 @@ test("configured exam scoring survives later edits and API recreation", async ()
   assert.equal(persisted.result.passPercent, 80);
   assert.equal(persisted.result.percentage, 77.5);
 });
+
+test("PDF-only Pro controls preserve bundled Free chapters, existing progress and paid entitlements", async () => {
+  const slug = "python-mastery", route = "/admin/ebooks/"+slug;
+  const before = (await call(route,"owner")).json.data.ebook;
+  const original = (await db.query("SELECT * FROM ebooks WHERE slug=$1",[slug])).rows[0];
+  const originalAsset = (await db.query("SELECT * FROM ebook_pdf_assets WHERE slug=$1",[slug])).rows[0];
+  const change = (who, revision, patch) => call(route+"/access",who,"PATCH",{revision,...patch});
+  const enable = {pdfOnlyPro:true,confirmPdfAccessChange:true,freePreviewPages:2,allowFullPdfDownload:false};
+  assert.equal((await change("reader",before.revision,enable)).status,403);
+  assert.equal((await change("owner",before.revision-1,enable)).status,409);
+  if (!originalAsset) assert.equal((await change("owner",before.revision,enable)).status,400);
+  const pdf = await require("pdf-lib").PDFDocument.create();
+  for(let i=0;i<6;i++) pdf.addPage();
+  const bytes = Buffer.from(await pdf.save());
+  const pdfUrl = base+"/api/v1/ebooks/"+slug;
+  const auth = who => ({headers:{Authorization:"Bearer "+token(who)}});
+  const pageCount = async response => (await require("pdf-lib").PDFDocument.load(await response.arrayBuffer())).getPageCount();
+  const chapterId = before.chapters[0].id;
+  assert.equal((await call("/ebooks/"+slug+"/progress","reader","PUT",{completed:[chapterId],bookmark:chapterId})).status,200);
+  const progress = (await call("/ebooks/"+slug+"/progress","reader")).json.data;
+  const readerBefore = (await call("/ebooks/"+slug,"reader")).json.data.ebook;
+  await call("/ebooks/"+slug,"other");
+  const paid = (await db.query("SELECT id,plan,plan_expires_at FROM users WHERE email=$1",[users.other])).rows[0];
+  const grantRef = "ci-pdf-only-"+require("node:crypto").randomUUID();
+  try {
+    const upload = await fetch(base+"/api/v1"+route+"/pdf?filename=fixture.pdf&revision="+before.revision,{
+      method:"POST",headers:{"Content-Type":"application/pdf",Authorization:"Bearer "+token("owner")},body:bytes
+    });
+    assert.equal(upload.status,200);
+    const uploaded=(await upload.json()).data.ebook;
+    assert.equal(await pageCount(await fetch(pdfUrl+"/pdf")),6);
+    assert.equal((await change("owner",uploaded.revision,{...enable,confirmPdfAccessChange:false})).status,400);
+    const applied=await change("owner",uploaded.revision,enable);
+    assert.equal(applied.status,200);
+    let current=applied.json.data.ebook;
+    assert.equal(current.accessLevel,"free");
+    assert.equal(current.pdfAccessLevel,"pro");
+    assert.equal(current.pdfOnlyPro,true);
+    assert.equal(current.visibility,"public");
+    assert.equal((await call("/ebooks/"+slug)).json.data.ebook.chapters.length,before.chapters.length);
+    const afterReader=(await call("/ebooks/"+slug,"reader")).json.data.ebook;
+    assert.deepEqual(afterReader.chapters,readerBefore.chapters);
+    assert.deepEqual((await call("/ebooks/"+slug+"/progress","reader")).json.data,progress);
+    assert.equal((await call("/ebooks/"+slug+"/practice","reader")).status,200);
+    for(const suffix of ["/pdf","/read"]){
+      const guest=await fetch(pdfUrl+suffix);
+      assert.equal(guest.status,200);
+      assert.equal(guest.headers.get("x-ebook-preview"),"true");
+      assert.equal(await pageCount(guest),2);
+    }
+    assert.equal((await fetch(pdfUrl+"/download")).status,403);
+    assert.equal((await fetch(pdfUrl+"/pdf?download=1")).status,403);
+    assert.equal((await call(route,"owner","PUT",{...current,pdfOnlyPro:false})).status,403);
+    assert.equal((await call(route,"owner","PUT",{...current,pdfUrl:"https://example.test/file.pdf"})).status,400);
+    const {pdfOnlyPro: omitted, ...olderClient}=current;
+    const saved=await call(route,"owner","PUT",olderClient);
+    assert.equal(saved.status,200);
+    current=saved.json.data.ebook;
+    assert.equal(current.pdfOnlyPro,true);
+    assert.equal(await pageCount(await fetch(pdfUrl+"/pdf")),2);
+    const settings=await change("owner",current.revision,{freePreviewPages:3,allowFullPdfDownload:true,confirmPdfAccessChange:true});
+    assert.equal(settings.status,200);current=settings.json.data.ebook;
+    assert.equal(await pageCount(await fetch(pdfUrl+"/pdf")),3);
+    assert.equal(await pageCount(await fetch(pdfUrl+"/download")),3);
+    // Existing paid ebook pack and subscription authorization are both retained.
+    await db.query("INSERT INTO monetization_grants(user_id,code,resource_id,expires_at,reference,granted_by) VALUES($1,'IT_EBOOK_PACK_99','',now()+interval '1 day',$2,$3)",[paid.id,grantRef,users.owner]);
+    const pass=await fetch(pdfUrl+"/download",auth("other"));
+    assert.equal(pass.headers.get("x-ebook-preview"),"false");assert.equal(await pageCount(pass),6);
+    await db.query("DELETE FROM monetization_grants WHERE reference=$1",[grantRef]);
+    await db.query("UPDATE users SET plan='pro',plan_expires_at=now()+interval '1 day' WHERE id=$1",[paid.id]);
+    const full=await fetch(pdfUrl+"/pdf",auth("other"));
+    assert.equal(full.headers.get("x-ebook-preview"),"false");assert.equal(await pageCount(full),6);
+    const reverted=await change("owner",current.revision,{pdfOnlyPro:false,confirmPdfAccessChange:true});
+    assert.equal(reverted.status,200);assert.equal(reverted.json.data.ebook.pdfAccessLevel,"free");
+    assert.equal(await pageCount(await fetch(pdfUrl+"/pdf")),6);
+  }finally{
+    await db.query("DELETE FROM monetization_grants WHERE reference=$1",[grantRef]);
+    await db.query("UPDATE users SET plan=$2,plan_expires_at=$3 WHERE id=$1",[paid.id,paid.plan,paid.plan_expires_at]);
+    await db.query("DELETE FROM ebook_pdf_assets WHERE slug=$1",[slug]);
+    if(originalAsset)await db.query("INSERT INTO ebook_pdf_assets(slug,filename,bytes,preview_bytes,preview_pages) VALUES($1,$2,$3,$4,$5)",[slug,originalAsset.filename,originalAsset.bytes,originalAsset.preview_bytes,originalAsset.preview_pages]);
+    await db.query("UPDATE ebooks SET document=$2,revision=$3,full_pdf_storage_key=$4,preview_pdf_storage_key=$5,free_preview_pages=$6,allow_full_pdf_download=$7,updated_at=$8 WHERE slug=$1",[slug,JSON.stringify(original.document),original.revision,original.full_pdf_storage_key,original.preview_pdf_storage_key,original.free_preview_pages,original.allow_full_pdf_download,original.updated_at]);
+  }
+});

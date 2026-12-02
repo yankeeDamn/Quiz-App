@@ -6,7 +6,7 @@ import type { EbookTrack } from "@/lib/ebooks";
 import { ebookFieldClass } from "./ebook-admin-ui";
 
 export type EbookAccessPatch = Partial<
-  Pick<EbookTrack, "studyProOnly" | "accessLevel" | "freePreviewPages" | "allowFullPdfDownload">
+  Pick<EbookTrack, "studyProOnly" | "accessLevel" | "pdfOnlyPro" | "freePreviewPages" | "allowFullPdfDownload">
 >;
 
 export function EbookMonetizationControls({
@@ -28,6 +28,9 @@ export function EbookMonetizationControls({
 
   const locked = busy || !owner;
   const bundled = book.isBundledPublicEdition === true;
+  const pdfPro = book.accessLevel === "pro" || book.pdfOnlyPro === true;
+  const canChangePdfTier = !locked && !!book.revision && book.accessLevel === "free" &&
+    (book.pdfOnlyPro === true || (!!book.fullPdfStorageKey && book.pdfUrl === `/api/v1/ebooks/${book.slug}/pdf`));
   const commitPages = () => {
     const value = Math.max(1, Math.min(20, Math.round(Number(pages) || 2)));
     setPages(value);
@@ -74,14 +77,28 @@ export function EbookMonetizationControls({
           </div>
           <p className="text-xs leading-5 text-muted-foreground">
             {bundled
-              ? "Bundled public editions must remain Free."
+              ? "Bundled public chapters must remain Free. Uploaded PDFs can have their own access setting."
               : book.accessLevel === "pro"
                 ? "Full content requires a verified ebook pass or Pro subscription."
                 : "Readers can access the complete ebook without payment."}
           </p>
         </fieldset>
 
-        <div className={`space-y-3 ${book.accessLevel === "free" ? "opacity-60" : ""}`}>
+        <div className="space-y-3">
+          <fieldset className="space-y-2" disabled={!canChangePdfTier}>
+            <legend className="text-sm font-bold">PDF access (independent of chapters)</legend>
+            <div className="flex rounded-xl border border-border bg-surface-2 p-1">
+              {(["free","pro"] as const).map(level=><button key={level} type="button"
+                aria-pressed={(pdfPro?"pro":"free")===level}
+                disabled={!canChangePdfTier}
+                onClick={()=>{if((pdfPro?"pro":"free")!==level)onCommit({pdfOnlyPro:level==="pro"});}}
+                className={`min-h-11 flex-1 rounded-lg px-3 text-sm font-bold disabled:opacity-50 ${(pdfPro?"pro":"free")===level?"bg-primary text-primary-foreground":"text-muted-foreground"}`}>
+                {level==="pro"?"Pro PDF":"Free PDF"}
+              </button>)}
+            </div>
+          </fieldset>
+          <p className="text-xs text-muted-foreground">{book.accessLevel==="pro"?"PDF follows existing Pro ebook access.":!book.fullPdfStorageKey&&!book.pdfOnlyPro?"Upload a protected PDF first, then choose Pro PDF.":pdfPro?"Chapters remain Free; full PDF requires an existing ebook pass or Pro access.":"Chapters and attached PDF remain Free."}</p>
+          <div className={`space-y-3 ${!pdfPro ? "opacity-60" : ""}`}>
           <label htmlFor="ebook-preview-pages" className="block text-sm font-bold">
             Free PDF preview
           </label>
@@ -94,7 +111,7 @@ export function EbookMonetizationControls({
               max={20}
               step={1}
               value={pages}
-              disabled={locked || book.accessLevel === "free"}
+              disabled={locked || !pdfPro}
               onChange={(event) => setPages(Number(event.target.value))}
               onBlur={commitPages}
               onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
@@ -103,10 +120,11 @@ export function EbookMonetizationControls({
             <span className="pointer-events-none absolute right-4 top-3 text-xs text-muted-foreground">pages</span>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">
-            {book.accessLevel === "free"
-              ? "Full ebook is accessible for free."
+            {!pdfPro
+              ? "Full PDF is accessible for free."
               : "Only these PDF pages are delivered to visitors without access. Changing this regenerates the protected preview."}
           </p>
+          </div>
         </div>
 
         <div className="space-y-3">

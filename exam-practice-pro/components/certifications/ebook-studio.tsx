@@ -196,10 +196,17 @@ export function EbookStudio({
       return;
     }
     const before = {
+      pdfOnlyPro: book.pdfOnlyPro,
+      pdfAccessLevel: book.pdfAccessLevel,
       accessLevel: book.accessLevel,
       freePreviewPages: book.freePreviewPages,
       allowFullPdfDownload: book.allowFullPdfDownload,
     };
+    const confirmPdfAccessChange = patch.pdfOnlyPro !== undefined || (book.pdfOnlyPro === true &&
+      (patch.freePreviewPages !== undefined || patch.allowFullPdfDownload !== undefined));
+    if (confirmPdfAccessChange && !window.confirm(
+      "Apply this PDF access change to readers in the current environment? Previously downloaded or publicly hosted copies cannot be recalled. Chapter access stays unchanged when changing PDF-only access."
+    )) return;
     const next = { ...patch, ...(patch.allowFullPdfDownload === undefined
       ? {} : { allowPdfDownload: patch.allowFullPdfDownload }) };
     if (!book.revision) {
@@ -210,7 +217,7 @@ export function EbookStudio({
     setBook((old) => old ? { ...old, ...next } : old);
     const result = await ebookAdminApi<{ ebook: EbookTrack }>(
       `/${encodeURIComponent(book.slug)}/access`,
-      { method: "PATCH", body: { revision: book.revision, ...patch } },
+      { method: "PATCH", body: { revision: book.revision, ...patch, confirmPdfAccessChange } },
     );
     setAccessBusy(false);
     if (!result.data) {
@@ -223,6 +230,8 @@ export function EbookStudio({
     setBook((old) => old && old.slug === updated.slug ? {
       ...old,
       accessLevel: updated.accessLevel,
+      pdfOnlyPro: updated.pdfOnlyPro,
+      pdfAccessLevel: updated.pdfAccessLevel,
       freePreviewPages: updated.freePreviewPages,
       allowFullPdfDownload: updated.allowFullPdfDownload,
       allowPdfDownload: updated.allowFullPdfDownload,

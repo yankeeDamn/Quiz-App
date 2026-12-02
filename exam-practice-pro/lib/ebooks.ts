@@ -62,6 +62,9 @@ export interface EbookTrack {
   visibility: EbookVisibility;
   studyProOnly?: boolean;
   accessLevel: "free" | "pro";
+  /** Independent PDF protection while chapters remain Free. */
+  pdfOnlyPro?: boolean;
+  pdfAccessLevel?: "free" | "pro";
   freePreviewPages: number;
   allowFullPdfDownload: boolean;
   /** @deprecated use allowFullPdfDownload */

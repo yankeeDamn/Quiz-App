@@ -392,6 +392,8 @@ function createEbooksService(db = database, clock = Date.now) {
     const preview = Number(row.free_preview_pages ?? doc.freePreviewPages ?? 2);
     return {
       accessLevel: row.access_level || doc.accessLevel || "free",
+      pdfOnlyPro: doc.pdfOnlyPro === true,
+      pdfAccessLevel: (row.access_level || doc.accessLevel) === "pro" || doc.pdfOnlyPro === true ? "pro" : "free",
       freePreviewPages: Number.isInteger(preview) ? Math.min(20, Math.max(1, preview)) : 2,
       allowFullPdfDownload:
         row.allow_full_pdf_download ??
@@ -551,7 +553,20 @@ function createEbooksService(db = database, clock = Date.now) {
         if (!isOwnerAdmin(user) && raw.visibility !== previous.visibility)
           fail("Only the owner admin can change visibility.", 403);
       }
+      // PDF-only policy is changed only through the explicit owner access action.
+      // Older clients may omit the field; never silently clear the current restriction.
+      const pdfOnlyPro = previousAccess?.pdfOnlyPro === true;
+      if (raw.pdfOnlyPro !== undefined && (typeof raw.pdfOnlyPro !== "boolean" || raw.pdfOnlyPro !== pdfOnlyPro))
+        fail("Use the confirmed PDF access controls to change PDF-only access.", 403);
       const document = validateBook(raw, slug);
+      if (pdfOnlyPro) {
+        if (document.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`)
+          fail("Disable PDF-only Pro access explicitly before removing or replacing the protected PDF link.");
+        if (document.freePreviewPages !== previousAccess.freePreviewPages ||
+            document.allowFullPdfDownload !== previousAccess.allowFullPdfDownload)
+          fail("Use the confirmed PDF access controls to change the protected preview or download settings.");
+        document.pdfOnlyPro = true;
+      }
       if (previous && document.studyProOnly !== (previous.document.studyProOnly === true))
         fail("Study Pro-only scope is fixed at ebook creation; existing purchases must retain their scope.");
       if (document.studyProOnly && (document.accessLevel !== "pro" || document.isBundledPublicEdition))
@@ -685,6 +700,9 @@ function createEbooksService(db = database, clock = Date.now) {
         fail("The ebook was changed elsewhere. Reload it before updating access.", 409, "EBOOK_CONFLICT");
 
       const previous = accessFields(row);
+      if (input.pdfOnlyPro !== undefined && typeof input.pdfOnlyPro !== "boolean")
+        fail("Choose Free or Pro PDF access.");
+      const pdfOnlyPro = input.pdfOnlyPro === undefined ? previous.pdfOnlyPro : input.pdfOnlyPro;
       const accessLevel = input.accessLevel === undefined ? previous.accessLevel : input.accessLevel;
       const freePreviewPages = input.freePreviewPages === undefined
         ? previous.freePreviewPages : input.freePreviewPages;
@@ -703,7 +721,29 @@ function createEbooksService(db = database, clock = Date.now) {
       if (accessLevel === "pro" && String(row.document.pdfUrl || "").startsWith("https://"))
         fail("Remove the public PDF URL and upload a protected PDF before enabling Pro.", 400);
 
-      if (freePreviewPages !== previous.freePreviewPages) {
+      const independentChange = pdfOnlyPro !== previous.pdfOnlyPro;
+      const pdfSettingsChange = freePreviewPages !== previous.freePreviewPages ||
+        allowFullPdfDownload !== previous.allowFullPdfDownload;
+      if ((independentChange || (pdfOnlyPro && pdfSettingsChange)) && input.confirmPdfAccessChange !== true)
+        fail("Confirm the PDF access change before applying it to readers.");
+      if (independentChange && accessLevel !== "free")
+        fail("Independent PDF access is for Free chapter editions. Pro chapters retain their existing PDF protection.");
+      if (pdfOnlyPro) {
+        if (row.document.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`)
+          fail("Upload a protected PDF first; external public URLs cannot be protected.");
+        const asset = (await client.query(
+          "SELECT bytes FROM ebook_pdf_assets WHERE slug=$1", [slug],
+        )).rows[0];
+        if (!asset) fail("Upload a protected PDF before enabling Pro PDF access.");
+        if (independentChange || freePreviewPages !== previous.freePreviewPages) {
+          const preview = await require("./ebook-pdf-preview").createPdfPreview(asset.bytes, freePreviewPages);
+          await client.query(
+            "UPDATE ebook_pdf_assets SET preview_bytes=$2,preview_pages=$3,updated_at=NOW() WHERE slug=$1",
+            [slug, preview, freePreviewPages],
+          );
+        }
+      }
+      if (!pdfOnlyPro && freePreviewPages !== previous.freePreviewPages) {
         const asset = (await client.query(
           "SELECT bytes FROM ebook_pdf_assets WHERE slug=$1", [slug],
         )).rows[0];
@@ -722,6 +762,7 @@ function createEbooksService(db = database, clock = Date.now) {
       const doc = {
         ...row.document,
         accessLevel,
+        pdfOnlyPro,
         freePreviewPages,
         allowFullPdfDownload,
         allowPdfDownload: allowFullPdfDownload,
@@ -863,7 +904,11 @@ function createEbooksService(db = database, clock = Date.now) {
   async function pdf(slug, user, download = false) {
     const { row, rights, monetization } = await read(slug, user);
     const access = accessFields(row);
-    const previewOnly = !!monetization?.locked;
+    // Free chapters remain readable. Only the PDF uses the existing paid
+    // entitlement check; do not alter chapter/exam access or purchased grants.
+    const pdfLocked = access.pdfOnlyPro &&
+      !await require("./monetization.service").entitlement(user, "IT_EBOOK_PACK_99");
+    const previewOnly = !!monetization?.locked || pdfLocked;
     if (download && !access.allowFullPdfDownload)
       fail("Full PDF downloading is disabled for this ebook.", 403);
     if (
