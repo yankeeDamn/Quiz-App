@@ -63,6 +63,10 @@ export interface EbookTrack {
   studyProOnly?: boolean;
   accessLevel: "free" | "pro";
   /** Independent PDF protection while chapters remain Free. */
+  chapterOnlyPro?: boolean;
+  chapterAccessLevel?: "free" | "pro";
+  freePreviewChapters?: number;
+  chapterOutline?: {id:string;title:string;order:number}[];
   pdfOnlyPro?: boolean;
   pdfAccessLevel?: "free" | "pro";
   freePreviewPages: number;

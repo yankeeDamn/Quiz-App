@@ -22,13 +22,11 @@ export default async function LearnPage({
 }) {
   const { slug } = await params,
     query = await searchParams;
-  const initialBook=await publicBook(slug);
   return (
     <>
       <Header />
       <EbookReader
         slug={slug}
-        initialBook={initialBook}
         initialChapter={query.chapter}
         resumeId={query.attempt}
         initialView={query.view}
