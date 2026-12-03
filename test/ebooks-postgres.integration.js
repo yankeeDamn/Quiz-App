@@ -14,6 +14,7 @@ const jwt = require("jsonwebtoken");
 const db = require("../src/config/database"),
   seeds = require("../content/ebooks-starter.json");
 const app = require("../src/app");
+const { adminLimiter } = require("../src/middleware/rate-limiter");
 let server, base;
 const users = {
   owner: "ebook-owner@example.com",
@@ -55,6 +56,9 @@ test.before(async () => {
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
+test.beforeEach(async () => {
+  await adminLimiter.resetKey("127.0.0.1");
+});
 test.after(async () => {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
@@ -78,6 +82,12 @@ test("seed migration is idempotent and reader APIs strip answer keys and owner c
   assert.equal(read.json.data.ebook.ownerEmail, undefined);
   const edited = await call("/ebooks/python-mastery", "owner");
   assert.equal(edited.json.data.ebook.finalExamQuestions.length, 15);
+});
+test("admin rate limit applies within a test", async () => {
+  for (let i = 0; i < 30; i++) {
+    assert.equal((await call("/admin/ebooks")).status, 401);
+  }
+  assert.equal((await call("/admin/ebooks", "owner")).status, 429);
 });
 test("owner admin inventory returns every non-archived ebook ordered by latest update", async () => {
   const inventory = await call("/admin/ebooks", "owner");
