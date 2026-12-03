@@ -16,7 +16,6 @@ import {
   Menu,
   PencilLine,
 } from "lucide-react";
-import { starterEbook } from "@/lib/ebooks-seed";
 import {
   canEditEbook,
   ebookApi,
@@ -114,7 +113,6 @@ function ConceptCheck({
   );
 }
 export function EbookReader(props: {
-  initialBook?: EbookTrack | null;
   slug: string;
   initialChapter?: string;
   resumeId?: string;
@@ -136,9 +134,7 @@ function ReaderSession({
   resumeId,
   initialView,
   identity,
-  initialBook,
 }: {
-  initialBook?: EbookTrack | null;
   slug: string;
   initialChapter?: string;
   resumeId?: string;
@@ -146,17 +142,12 @@ function ReaderSession({
   identity: string;
 }) {
   const [view, setView] = useState(initialView || "interactive");
-  const fallback = initialBook || starterEbook(slug);
-  const [book, setBook] = useState<EbookTrack | null>(fallback || null),
+  const [book, setBook] = useState<EbookTrack | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [code, setCode] = useState("");
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      fallback?.chapters.findIndex((c) => c.id === initialChapter) || 0,
-    ),
-  );
+  const [index, setIndex] = useState(0);
+  const [lockedTarget,setLockedTarget]=useState<string|null>(null);
   const [progress, setProgress] = useState<EbookProgress>({
       completed: [],
       bookmark: null,
@@ -178,27 +169,21 @@ function ReaderSession({
       if (result.data) {
         setBook(result.data.ebook);
         setError("");
-        if (initialChapter)
-          setIndex(
-            Math.max(
-              0,
-              result.data.ebook.chapters.findIndex(
-                (c) => c.id === initialChapter,
-              ),
-            ),
-          );
+        const nextBook=result.data.ebook;
+        setIndex(i=>Math.min(i,Math.max(0,nextBook.chapters.length-1)));
+        const requested=new URL(window.location.href).searchParams.get("chapter")||initialChapter;
+        if(requested){
+          const visible=nextBook.chapters.findIndex(c=>c.id===requested);
+          if(visible>=0){setIndex(visible);setLockedTarget(null);}
+          else if(nextBook.monetization?.locked&&nextBook.chapterOutline?.some(c=>c.id===requested)){
+            setLockedTarget(requested);setIndex(Math.max(0,nextBook.chapters.length-1));
+          }
+        }
+        if(!nextBook.monetization?.locked)setLockedTarget(null);
       } else {
-        const unavailable =
-          !result.error?.status ||
-          result.error.status >= 500 ||
-          (result.error.status === 404 && !result.error.code);
-        if (!fallback || !unavailable) setBook(null);
+        setBook(null);
         setCode(result.error?.code || "");
-        setError(
-          unavailable && fallback
-            ? "Reading the built-in public edition. Server saves, private books and saved practice assessments need the online API."
-            : result.error?.message || "Could not load this ebook.",
-        );
+        setError(result.error?.message || "Reading requires the online access service. Please retry.");
       }
     });
     if (identity !== "guest")
@@ -219,9 +204,10 @@ function ReaderSession({
     return () => {
       active = false;
     };
-  }, [slug, identity, reload, initialChapter, fallback]);
+  }, [slug, identity, reload, initialChapter]);
+  const hasBook=!!book;
   useEffect(() => {
-    if (!book?.monetization?.locked) return;
+    if (!hasBook) return;
     const refreshAccess = () => setReload((value) => value + 1);
     const timer = window.setInterval(refreshAccess, 15000);
     window.addEventListener("focus", refreshAccess);
@@ -229,22 +215,40 @@ function ReaderSession({
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshAccess);
     };
-  }, [book?.monetization?.locked]);
+  }, [hasBook]);
   const chapter = book?.chapters[Math.min(index, book.chapters.length - 1)];
-  const ids = new Set(book?.chapters.map((c) => c.id) || []);
+  const outline=book?.chapterOutline??book?.chapters??[];
+  const ids = new Set(outline.map(c => c.id));
+  const gated=!!book?.monetization?.locked;
+  const lockedChapters=gated?outline.filter(c=>!book?.chapters.some(v=>v.id===c.id)):[];
   const completeCount = progress.completed.filter((id) => ids.has(id)).length;
   const percent = book
-    ? Math.round((completeCount / book.chapters.length) * 100)
+    ? Math.round((completeCount / Math.max(1,outline.length)) * 100)
     : 0;
   const navigate = (next: number) => {
     if (!book) return;
     const position = Math.max(0, Math.min(book.chapters.length - 1, next));
+    setLockedTarget(null);
     setIndex(position);
     const url = new URL(window.location.href);
     url.searchParams.set("chapter", book.chapters[position].id);
     url.searchParams.delete("attempt");
     window.history.replaceState(window.history.state, "", url);
     requestAnimationFrame(() => titleRef.current?.focus());
+  };
+  const openLocked=(id:string)=>{
+    setLockedTarget(id);setView("interactive");
+    const url=new URL(window.location.href);url.searchParams.set("chapter",id);url.searchParams.delete("attempt");window.history.replaceState(window.history.state,"",url);
+  };
+  const openAssessment=()=>{
+    if(book?.chapterOnlyPro&&gated){setLockedTarget("assessment");setView("interactive");}
+    else setExam(true);
+  };
+  const goNext=()=>{
+    if(!book)return;
+    if(index<book.chapters.length-1)navigate(index+1);
+    else if(lockedChapters.length)openLocked(lockedChapters[0].id);
+    else openAssessment();
   };
   const saveProgress = (next: EbookProgress) => {
     const clean = {
@@ -350,8 +354,8 @@ function ReaderSession({
   if (view === "pdf" || view === "cheatsheet")
     return (
       <main className="ebook-print-root mx-auto w-full max-w-4xl flex-1 p-6">
-        {book.monetization?.locked && !book.permissions?.canEdit ? (
-          <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} />
+        {book.monetization?.locked ? (
+          <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={book.monetization?.requireProForPdf===false} />
         ) : (
           <EbookPrintView
             book={book}
@@ -379,7 +383,7 @@ function ReaderSession({
             <h2 className="mt-2 text-base font-bold leading-6">{book.title}</h2><ContentReviewBadge/>
             <div className="my-5">
               <p className="mb-2 text-xs text-muted-foreground">
-                {completeCount} / {book.chapters.length} chapters completed ·{" "}
+                {completeCount} / {outline.length} chapters completed ·{" "}
                 {percent}%
               </p>
               <progress
@@ -409,7 +413,7 @@ function ReaderSession({
                   <button
                     key={value.id}
                     type="button"
-                    aria-current={chapter.id === value.id ? "step" : undefined}
+                    aria-current={!lockedTarget&&chapter.id === value.id ? "step" : undefined}
                     onClick={() => navigate(ci)}
                     className={`flex min-h-12 w-full items-start gap-3 rounded-xl p-3 text-left text-xs leading-5 ${chapter.id === value.id ? "bg-accent-soft font-semibold text-accent-ink dark:bg-accent-soft/60 dark:text-accent-ink" : "text-muted-foreground hover:bg-muted"}`}
                   >
@@ -423,6 +427,7 @@ function ReaderSession({
                     <span>{value.title}</span>
                   </button>
                 ))}
+                {lockedChapters.map(c=><button key={c.id} type="button" aria-current={lockedTarget===c.id?"step":undefined} onClick={()=>openLocked(c.id)} className="flex min-h-12 w-full items-start gap-3 rounded-xl border p-3 text-left text-xs"><LockKeyhole className="h-4 w-4 shrink-0"/><span>{c.title} · Pro</span></button>)}
               </nav>
             )}
             <div className="mt-6 rounded-xl border bg-muted/30 p-4">
@@ -436,7 +441,7 @@ function ReaderSession({
               <button
                 type="button"
                 className="mt-3 min-h-10 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"
-                onClick={() => setExam(true)}
+                onClick={openAssessment}
               >
                 {percent >= 80
                   ? "Start Certification Exam"
@@ -446,7 +451,7 @@ function ReaderSession({
           </div>
         </aside>
         <article className="min-w-0 bg-background px-5 py-8 sm:px-10 lg:px-14">
-          {book.monetization?.locked && <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} />}
+          {gated && !lockedTarget && !book.chapterOnlyPro && <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={book.monetization?.requireProForPdf===false} />}
           <div className="mb-6 flex flex-wrap gap-2 ebook-print-tools">
             <button
               type="button"
@@ -485,13 +490,15 @@ function ReaderSession({
             <button
               type="button"
               className="rounded-lg border p-3 text-xs font-semibold"
-              onClick={() => setExam(true)}
+              onClick={openAssessment}
             >
               Take Certification Exam
             </button>
           </div>
           {view === "attached" && book.pdfUrl ? (
             <AttachedPdf book={book} />
+          ) : lockedTarget && gated ? (
+            <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} chaptersOnly={book.monetization?.requireProForPdf===false} />
           ) : (
             <>
               <nav
@@ -517,7 +524,7 @@ function ReaderSession({
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs font-bold uppercase tracking-widest text-accent-ink dark:text-accent-ink">
-                  Chapter {index + 1} of {book.chapters.length}
+                  Chapter {index + 1} of {outline.length}
                 </p>
                 <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Clock3 className="h-3.5 w-3.5" />
@@ -568,8 +575,7 @@ function ReaderSession({
                       ...new Set([...progress.completed, chapter.id]),
                     ],
                   });
-                  if (index < book.chapters.length - 1) navigate(index + 1);
-                  else setExam(true);
+                  goNext();
                 }}
               />
               <p role="status" className="mt-4 text-xs text-muted-foreground">
@@ -586,11 +592,11 @@ function ReaderSession({
                 </button>
                 <button
                   type="button"
-                  disabled={index === book.chapters.length - 1}
-                  onClick={() => navigate(index + 1)}
+                  disabled={index === book.chapters.length - 1 && !lockedChapters.length}
+                  onClick={goNext}
                   className="min-h-10 text-sm font-semibold disabled:opacity-30"
                 >
-                  Next chapter →
+                  {index===book.chapters.length-1&&lockedChapters.length?"Unlock next chapter →":"Next chapter →"}
                 </button>
               </div>
               {!!book.references?.length && (
@@ -630,6 +636,7 @@ function ReaderSession({
             </div>
             <button
               type="button"
+              disabled={!!lockedTarget}
               aria-pressed={progress.bookmark === chapter.id}
               onClick={() =>
                 saveProgress({
@@ -652,9 +659,7 @@ function ReaderSession({
                 type="button"
                 className="min-h-10 text-xs underline"
                 onClick={() =>
-                  navigate(
-                    book.chapters.findIndex((c) => c.id === progress.bookmark),
-                  )
+                  {const found=book.chapters.findIndex(c=>c.id===progress.bookmark);if(found>=0)navigate(found);else if(progress.bookmark&&gated)openLocked(progress.bookmark); }
                 }
               >
                 Go to bookmark

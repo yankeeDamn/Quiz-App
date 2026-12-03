@@ -120,6 +120,14 @@ async function ebookPolicy(slug,user,book){
  // never whether already-granted access remains valid.
  const bundled=book?.isBundledPublicEdition===true;
  const level=book?.accessLevel||'free';
+ // Bundled legacy access_level remains Free. The separate owner-confirmed
+ // chapter policy explicitly opts an existing public edition into paid access.
+ if(book?.chapterOnlyPro===true && bundled && level==='free'){
+  const hasActiveEbookPass=await entitlement(user,'IT_EBOOK_PACK_99');
+  const isProSubscriber=isPlanActive(user?.plan,user?.planExpiresAt);
+  return {freePreviewChapters:Number.isInteger(book.freePreviewChapters)&&book.freePreviewChapters>=1&&book.freePreviewChapters<=50?book.freePreviewChapters:2,
+   freePreviewPages:book.freePreviewPages||2,requireProForPdf:book.pdfOnlyPro===true,accessLevel:'pro',hasActiveEbookPass,isProSubscriber,locked:!(hasActiveEbookPass||isProSubscriber)};
+ }
  if(bundled || level==='free') return null;
  const p=await document('ebook',slug);
  const isProSubscriber=isPlanActive(user?.plan,user?.planExpiresAt);

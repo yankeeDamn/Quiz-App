@@ -182,6 +182,10 @@ jobs:
           npm run db:migrate
       - name: Test real OAuth middleware, ACLs and persisted results
         run: node --test test/ebooks-postgres.integration.js test/content-review-postgres.integration.js test/question-workflow-postgres.integration.js
+      # Run separately so negative ACL tests do not exhaust the real admin IP
+      # quota in the long legacy suite. No application limiter is mocked or relaxed.
+      - name: Test independent chapter and PDF access on disposable PostgreSQL
+        run: node --test test/ebook-independent-access-postgres.integration.js
       - name: Test content promotion on disposable PostgreSQL
         run: node --test test/content-promotion-postgres.integration.js
         env:

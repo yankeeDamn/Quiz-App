@@ -196,10 +196,24 @@ export function EbookStudio({
       return;
     }
     const before = {
+      chapterOnlyPro: book.chapterOnlyPro,
+      chapterAccessLevel: book.chapterAccessLevel,
+      freePreviewChapters: book.freePreviewChapters,
+      pdfOnlyPro: book.pdfOnlyPro,
+      pdfAccessLevel: book.pdfAccessLevel,
       accessLevel: book.accessLevel,
       freePreviewPages: book.freePreviewPages,
       allowFullPdfDownload: book.allowFullPdfDownload,
     };
+    const confirmChapterAccessChange = patch.chapterOnlyPro !== undefined || patch.freePreviewChapters !== undefined;
+    if (confirmChapterAccessChange && !window.confirm(
+      "Apply chapter access in this environment? Previously public or saved copies cannot be recalled. Existing paid passes and saved progress remain; Free readers will need eligible access beyond the preview."
+    )) return;
+    const confirmPdfAccessChange = patch.pdfOnlyPro !== undefined || (book.pdfOnlyPro === true &&
+      (patch.freePreviewPages !== undefined || patch.allowFullPdfDownload !== undefined));
+    if (confirmPdfAccessChange && !window.confirm(
+      "Apply this PDF access change to readers in the current environment? Previously downloaded or publicly hosted copies cannot be recalled. Chapter access stays unchanged when changing PDF-only access."
+    )) return;
     const next = { ...patch, ...(patch.allowFullPdfDownload === undefined
       ? {} : { allowPdfDownload: patch.allowFullPdfDownload }) };
     if (!book.revision) {
@@ -210,7 +224,7 @@ export function EbookStudio({
     setBook((old) => old ? { ...old, ...next } : old);
     const result = await ebookAdminApi<{ ebook: EbookTrack }>(
       `/${encodeURIComponent(book.slug)}/access`,
-      { method: "PATCH", body: { revision: book.revision, ...patch } },
+      { method: "PATCH", body: { revision: book.revision, ...patch, confirmPdfAccessChange, confirmChapterAccessChange } },
     );
     setAccessBusy(false);
     if (!result.data) {
@@ -223,6 +237,11 @@ export function EbookStudio({
     setBook((old) => old && old.slug === updated.slug ? {
       ...old,
       accessLevel: updated.accessLevel,
+      chapterOnlyPro: updated.chapterOnlyPro,
+      chapterAccessLevel: updated.chapterAccessLevel,
+      freePreviewChapters: updated.freePreviewChapters,
+      pdfOnlyPro: updated.pdfOnlyPro,
+      pdfAccessLevel: updated.pdfAccessLevel,
       freePreviewPages: updated.freePreviewPages,
       allowFullPdfDownload: updated.allowFullPdfDownload,
       allowPdfDownload: updated.allowFullPdfDownload,

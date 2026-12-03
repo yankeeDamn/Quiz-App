@@ -392,6 +392,11 @@ function createEbooksService(db = database, clock = Date.now) {
     const preview = Number(row.free_preview_pages ?? doc.freePreviewPages ?? 2);
     return {
       accessLevel: row.access_level || doc.accessLevel || "free",
+      chapterOnlyPro: doc.chapterOnlyPro === true,
+      chapterAccessLevel: (row.access_level || doc.accessLevel) === "pro" || doc.chapterOnlyPro === true ? "pro" : "free",
+      freePreviewChapters: Number.isInteger(doc.freePreviewChapters) && doc.freePreviewChapters >= 1 && doc.freePreviewChapters <= 50 ? doc.freePreviewChapters : 2,
+      pdfOnlyPro: doc.pdfOnlyPro === true,
+      pdfAccessLevel: (row.access_level || doc.accessLevel) === "pro" || doc.pdfOnlyPro === true ? "pro" : "free",
       freePreviewPages: Number.isInteger(preview) ? Math.min(20, Math.max(1, preview)) : 2,
       allowFullPdfDownload:
         row.allow_full_pdf_download ??
@@ -431,6 +436,8 @@ function createEbooksService(db = database, clock = Date.now) {
       delete value.fullPdfStorageKey;
       delete value.previewPdfStorageKey;
     }
+    // Only IDs and titles are public navigation metadata, never locked lesson bodies.
+    value.chapterOutline = [...chapters].sort((a,b)=>a.order-b.order).map(c=>({id:c.id,title:c.title,order:c.order}));
     if (summary) delete value.chapters;
     if (rights.canEdit && !summary) value.finalExamQuestions = finalExamQuestions;
     return value;
@@ -461,7 +468,7 @@ function createEbooksService(db = database, clock = Date.now) {
       );
       if (policy) {
         value.monetization = policy;
-        if (policy.locked && value.pdfUrl?.startsWith("https://")) delete value.pdfUrl;
+        if (policy.locked && policy.requireProForPdf && value.pdfUrl?.startsWith("https://")) delete value.pdfUrl;
       }
       return value;
     }));
@@ -521,11 +528,11 @@ function createEbooksService(db = database, clock = Date.now) {
         freePreviewPages: accessFields(row).freePreviewPages,
       };
       if (monetization.locked) {
-        if (value.pdfUrl?.startsWith("https://")) delete value.pdfUrl;
+        if (monetization.requireProForPdf && value.pdfUrl?.startsWith("https://")) delete value.pdfUrl;
         delete value.finalExamQuestions;
         value.chapters = [...(value.chapters || [])]
           .sort((a, b) => a.order - b.order)
-          .slice(0, monetization.freePreviewChapters || 2);
+          .slice(0, monetization.freePreviewChapters ?? 2);
       }
     }
     return value;
@@ -551,7 +558,30 @@ function createEbooksService(db = database, clock = Date.now) {
         if (!isOwnerAdmin(user) && raw.visibility !== previous.visibility)
           fail("Only the owner admin can change visibility.", 403);
       }
+      // PDF-only policy is changed only through the explicit owner access action.
+      // Older clients may omit the field; never silently clear the current restriction.
+      const pdfOnlyPro = previousAccess?.pdfOnlyPro === true;
+      if (raw.pdfOnlyPro !== undefined && (typeof raw.pdfOnlyPro !== "boolean" || raw.pdfOnlyPro !== pdfOnlyPro))
+        fail("Use the confirmed PDF access controls to change PDF-only access.", 403);
+      const chapterOnlyPro = previousAccess?.chapterOnlyPro === true;
+      const freePreviewChapters = previousAccess?.freePreviewChapters ?? 2;
+      if ((raw.chapterOnlyPro !== undefined && raw.chapterOnlyPro !== chapterOnlyPro) ||
+          (raw.freePreviewChapters !== undefined && raw.freePreviewChapters !== freePreviewChapters))
+        fail("Use the confirmed chapter access controls to change chapter access or preview count.", 403);
       const document = validateBook(raw, slug);
+      if (chapterOnlyPro) {
+        if (document.accessLevel !== "free") fail("Independent chapter access uses the existing Free edition.");
+        document.chapterOnlyPro = true;
+      }
+      if (previousAccess) document.freePreviewChapters = freePreviewChapters;
+      if (pdfOnlyPro) {
+        if (document.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`)
+          fail("Disable PDF-only Pro access explicitly before removing or replacing the protected PDF link.");
+        if (document.freePreviewPages !== previousAccess.freePreviewPages ||
+            document.allowFullPdfDownload !== previousAccess.allowFullPdfDownload)
+          fail("Use the confirmed PDF access controls to change the protected preview or download settings.");
+        document.pdfOnlyPro = true;
+      }
       if (previous && document.studyProOnly !== (previous.document.studyProOnly === true))
         fail("Study Pro-only scope is fixed at ebook creation; existing purchases must retain their scope.");
       if (document.studyProOnly && (document.accessLevel !== "pro" || document.isBundledPublicEdition))
@@ -685,12 +715,26 @@ function createEbooksService(db = database, clock = Date.now) {
         fail("The ebook was changed elsewhere. Reload it before updating access.", 409, "EBOOK_CONFLICT");
 
       const previous = accessFields(row);
+      if (input.chapterOnlyPro !== undefined && typeof input.chapterOnlyPro !== "boolean")
+        fail("Choose Free or Pro chapter access.");
+      const chapterOnlyPro = input.chapterOnlyPro === undefined ? previous.chapterOnlyPro : input.chapterOnlyPro;
+      const freePreviewChapters = input.freePreviewChapters === undefined ? previous.freePreviewChapters : input.freePreviewChapters;
+      if (!Number.isInteger(freePreviewChapters) || freePreviewChapters < 1 || freePreviewChapters > 50)
+        fail("Free preview chapters must be an integer from 1 to 50.");
+      const chapterChange = chapterOnlyPro !== previous.chapterOnlyPro || freePreviewChapters !== previous.freePreviewChapters;
+      if (chapterChange && input.confirmChapterAccessChange !== true)
+        fail("Confirm the chapter access change before applying it to readers.");
+      if (input.pdfOnlyPro !== undefined && typeof input.pdfOnlyPro !== "boolean")
+        fail("Choose Free or Pro PDF access.");
+      const pdfOnlyPro = input.pdfOnlyPro === undefined ? previous.pdfOnlyPro : input.pdfOnlyPro;
       const accessLevel = input.accessLevel === undefined ? previous.accessLevel : input.accessLevel;
       const freePreviewPages = input.freePreviewPages === undefined
         ? previous.freePreviewPages : input.freePreviewPages;
       const allowFullPdfDownload = input.allowFullPdfDownload === undefined
         ? previous.allowFullPdfDownload : input.allowFullPdfDownload;
 
+      if (chapterOnlyPro && (accessLevel !== "free" || !previous.isBundledPublicEdition || row.visibility !== "public" || row.document.studyProOnly))
+        fail("Independent chapter access is for existing bundled public editions.");
       if (row.document.studyProOnly && accessLevel !== "pro") fail("Study ebooks must retain Pro access.");
       if (!["free", "pro"].includes(accessLevel))
         fail("Choose Free or Pro access.");
@@ -703,7 +747,29 @@ function createEbooksService(db = database, clock = Date.now) {
       if (accessLevel === "pro" && String(row.document.pdfUrl || "").startsWith("https://"))
         fail("Remove the public PDF URL and upload a protected PDF before enabling Pro.", 400);
 
-      if (freePreviewPages !== previous.freePreviewPages) {
+      const independentChange = pdfOnlyPro !== previous.pdfOnlyPro;
+      const pdfSettingsChange = freePreviewPages !== previous.freePreviewPages ||
+        allowFullPdfDownload !== previous.allowFullPdfDownload;
+      if ((independentChange || (pdfOnlyPro && pdfSettingsChange)) && input.confirmPdfAccessChange !== true)
+        fail("Confirm the PDF access change before applying it to readers.");
+      if (independentChange && accessLevel !== "free")
+        fail("Independent PDF access is for Free chapter editions. Pro chapters retain their existing PDF protection.");
+      if (pdfOnlyPro) {
+        if (row.document.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`)
+          fail("Upload a protected PDF first; external public URLs cannot be protected.");
+        const asset = (await client.query(
+          "SELECT bytes FROM ebook_pdf_assets WHERE slug=$1", [slug],
+        )).rows[0];
+        if (!asset) fail("Upload a protected PDF before enabling Pro PDF access.");
+        if (independentChange || freePreviewPages !== previous.freePreviewPages) {
+          const preview = await require("./ebook-pdf-preview").createPdfPreview(asset.bytes, freePreviewPages);
+          await client.query(
+            "UPDATE ebook_pdf_assets SET preview_bytes=$2,preview_pages=$3,updated_at=NOW() WHERE slug=$1",
+            [slug, preview, freePreviewPages],
+          );
+        }
+      }
+      if (!pdfOnlyPro && freePreviewPages !== previous.freePreviewPages) {
         const asset = (await client.query(
           "SELECT bytes FROM ebook_pdf_assets WHERE slug=$1", [slug],
         )).rows[0];
@@ -722,6 +788,9 @@ function createEbooksService(db = database, clock = Date.now) {
       const doc = {
         ...row.document,
         accessLevel,
+        pdfOnlyPro,
+        chapterOnlyPro,
+        freePreviewChapters,
         freePreviewPages,
         allowFullPdfDownload,
         allowPdfDownload: allowFullPdfDownload,
@@ -863,7 +932,11 @@ function createEbooksService(db = database, clock = Date.now) {
   async function pdf(slug, user, download = false) {
     const { row, rights, monetization } = await read(slug, user);
     const access = accessFields(row);
-    const previewOnly = !!monetization?.locked;
+    // Free chapters remain readable. Only the PDF uses the existing paid
+    // entitlement check; do not alter chapter/exam access or purchased grants.
+    const pdfLocked = access.pdfOnlyPro &&
+      !await require("./monetization.service").entitlement(user, "IT_EBOOK_PACK_99");
+    const previewOnly = (!!monetization?.locked && monetization.requireProForPdf !== false) || pdfLocked;
     if (download && !access.allowFullPdfDownload)
       fail("Full PDF downloading is disabled for this ebook.", 403);
     if (
@@ -944,7 +1017,7 @@ function createEbooksService(db = database, clock = Date.now) {
     });
   }
   async function progress(slug, user, raw) {
-    const { row } = await read(slug, user);
+    const { row, monetization } = await read(slug, user);
     if (!raw)
       return (
         (
@@ -962,12 +1035,24 @@ function createEbooksService(db = database, clock = Date.now) {
       (raw.bookmark != null && !ids.has(raw.bookmark))
     )
       fail("Progress contains an unknown chapter.");
-    const completed = [...new Set(raw.completed)];
+    let completed = [...new Set(raw.completed)];
+    let bookmark = raw.bookmark || null;
+    if (row.document.chapterOnlyPro === true && monetization?.locked) {
+      const allowed = new Set([...row.document.chapters].sort((a,b)=>a.order-b.order)
+        .slice(0,monetization.freePreviewChapters).map(c=>c.id));
+      const prior = (await db.query("SELECT completed,bookmark FROM ebook_progress WHERE slug=$1 AND user_id=$2",[slug,user.id])).rows[0];
+      const existing = new Set(prior?.completed || []);
+      if (completed.some(id=>!allowed.has(id)&&!existing.has(id)) ||
+          (bookmark && !allowed.has(bookmark) && bookmark !== prior?.bookmark))
+        fail("Unlock the chapter before marking it complete or bookmarking it.",403);
+      completed = [...new Set([...completed,...[...existing].filter(id=>!allowed.has(id))])];
+      if (!bookmark && prior?.bookmark && !allowed.has(prior.bookmark)) bookmark=prior.bookmark;
+    }
     await db.query(
       `INSERT INTO ebook_progress(slug,user_id,completed,bookmark) VALUES($1,$2,$3,$4) ON CONFLICT(slug,user_id) DO UPDATE SET completed=EXCLUDED.completed,bookmark=EXCLUDED.bookmark,updated_at=NOW()`,
-      [slug, user.id, JSON.stringify(completed), raw.bookmark || null],
+      [slug, user.id, JSON.stringify(completed), bookmark],
     );
-    return { completed, bookmark: raw.bookmark || null };
+    return { completed, bookmark };
   }
   function attemptView(row) {
     const doc = row.snapshot;

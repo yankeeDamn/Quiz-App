@@ -18,12 +18,11 @@ import {
   EBOOK_CATEGORIES,
   ebookApi,
   readProgress,
-  summarize,
   type EbookSummary,
 } from "@/lib/ebooks";
 import { EbookShare } from "./ebook-share";
 import { EbookStudio } from "./ebook-studio";
-const STARTERS = STARTER_EBOOKS.map(summarize);
+const STARTERS = STARTER_EBOOKS;
 const FILTERS = ["All Tracks", ...EBOOK_CATEGORIES];
 export function StartLearningHub() {
   const { data: session } = useSession();
@@ -54,7 +53,7 @@ export function StartLearningHub() {
           books: result.success && result.data ? result.data.ebooks : STARTERS,
           error: result.success
             ? ""
-            : "Showing built-in starters. Custom books and publishing need the online API.",
+            : "Showing catalogue information only. Reading and publishing require the online API.",
         });
     });
     return () => {

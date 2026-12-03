@@ -6,9 +6,15 @@ import { CheckoutButton } from "@/components/payments/micro-passes";
 export function EbookUpgradeGate({
   previewPages = 2,
   compact = false,
+  previewChapters,
+  pdfOnly = false,
+  chaptersOnly = false,
 }: {
   previewPages?: number;
   compact?: boolean;
+  previewChapters?: number;
+  pdfOnly?: boolean;
+  chaptersOnly?: boolean;
 }) {
   return (
     <section
@@ -23,8 +29,9 @@ export function EbookUpgradeGate({
         Continue reading with the IT ebook pass or Pro.
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        You can read the first {previewPages} PDF {previewPages === 1 ? "page" : "pages"} free.
-        Full chapters, the complete PDF and the assessment unlock after server-verified access.
+        {pdfOnly ? <>Read the first {previewPages} PDF pages free. Unlock the full PDF with verified access.</> :
+          chaptersOnly ? <>Read the first {previewChapters ?? 2} chapters free. Remaining chapters and the final assessment require verified access.</> :
+          <>Read the first {previewChapters ?? 2} chapters and {previewPages} PDF pages free. Unlock the remaining chapters, PDF and assessment with verified access.</>}
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <CheckoutButton code="IT_EBOOK_PACK_99" />
