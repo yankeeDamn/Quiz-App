@@ -4,7 +4,8 @@ import {useClientReady} from '@/hooks/use-client-ready';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Clock3, Share2, ShieldCheck, Trophy, X, Zap, Check, ArrowRight } from 'lucide-react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { calculateCompletion, getDailyQuestions, getLocalDateKey, loadStreakState, saveStreakState, type DailyLanguage, type DailyStreakState } from '@/lib/daily-streak';
+import { calculateCompletion, getDailyQuestions, getLocalDateKey, loadStreakState, saveStreakState, type DailyStreakState } from '@/lib/daily-streak';
+import { useExamLanguage } from '@/components/exampro/exam-language';
 
 const COPY = {
   en: { title: 'Daily 5-Question Rapid Challenge', subtitle: 'Polity · Quant · Science · Reasoning · Computer & AI', play: "Play today's 5 questions", done: 'Completed today', next: 'Next question', finish: 'Finish challenge', close: 'Close', streak: 'day streak', best: 'Best', start: 'Start your daily learning habit', share: 'Challenge friends on WhatsApp', explanation: 'Explanation', score: 'Your score', timer: '90-second challenge', already: 'You have completed today’s challenge. Come back tomorrow to keep your streak going.' },
@@ -14,7 +15,8 @@ const COPY = {
 
 export function DailyStreakWidget() { const ready=useClientReady(); return ready ? <DailyStreakContent/> : null; }
 function DailyStreakContent() {
-  const [language, setLanguage] = useState<DailyLanguage>('en');
+  // Shared with the header + homepage switchers so every language control stays in sync.
+  const { language, change: setLanguage } = useExamLanguage();
   const [state, setState] = useState<DailyStreakState>(loadStreakState);
   const [open, setOpen] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -76,29 +78,29 @@ function DailyStreakContent() {
   return (
     <Dialog open={open} onOpenChange={(next) => next ? start() : close()}>
       <section id="daily-streak" className="container mx-auto px-4 py-4 sm:py-6" aria-labelledby="daily-streak-title">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm dark:border-sky-400/20 dark:bg-gradient-to-br dark:from-[#111D30] dark:to-[#102538]">
+        <div className="relative overflow-hidden rounded-2xl border-2 border-orange-400/70 bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50 shadow-lg shadow-orange-500/20 ring-1 ring-orange-300/40 dark:border-orange-400/60 dark:from-[#3b1d08] dark:via-[#2b1530] dark:to-[#10223a] dark:shadow-[0_0_36px_-6px_rgba(251,146,60,0.55)] dark:ring-orange-400/20">
           <div className="grid min-w-0 gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
             <div className="flex min-w-0 items-start gap-3 sm:items-center">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-700 dark:text-sky-300 sm:h-14 sm:w-14"><Flame aria-hidden="true" className="h-6 w-6 sm:h-7 sm:w-7"/></span>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-orange-400/40 bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-orange-500/30 sm:h-14 sm:w-14"><Flame aria-hidden="true" className="h-6 w-6 sm:h-7 sm:w-7"/></span>
               <div className="min-w-0">
-                <p className="mb-1 text-xs font-semibold text-sky-700 dark:text-sky-300 sm:text-sm">{state.currentStreak} {copy.streak} <span aria-hidden="true">·</span> {copy.best}: {state.bestStreak}d</p>
+                <p className="mb-1 text-xs font-bold text-orange-700 dark:text-amber-300 sm:text-sm">{state.currentStreak} {copy.streak} <span aria-hidden="true">·</span> {copy.best}: {state.bestStreak}d</p>
                 <h2 id="daily-streak-title" className="text-base font-bold tracking-tight text-foreground sm:text-xl">{copy.title}</h2>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{copy.subtitle}</p>
               </div>
             </div>
             <div className="flex min-w-0 flex-wrap items-stretch gap-2 sm:flex-nowrap">
               <label className="sr-only" htmlFor="daily-language">Challenge language</label>
-              <select id="daily-language" value={language} onChange={(e) => setLanguage(e.target.value as DailyLanguage)} className="min-h-11 shrink-0 rounded-xl border border-input bg-background px-3 text-sm text-foreground dark:[color-scheme:dark]"><option value="en">EN</option><option value="hi">हिं</option><option value="bn">বাং</option></select>
-              <DialogTrigger disabled={completedToday} render={<button ref={launchButton} type="button" disabled={completedToday} className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-center text-sm font-semibold leading-snug text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"/>}>
+              <select id="daily-language" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'hi' | 'bn')} className="min-h-11 shrink-0 rounded-xl border border-orange-300/70 bg-background px-3 text-sm font-semibold text-foreground dark:border-orange-400/40 dark:[color-scheme:dark]"><option value="en">EN</option><option value="hi">हिं</option><option value="bn">বাং</option></select>
+              <DialogTrigger disabled={completedToday} render={<button ref={launchButton} type="button" disabled={completedToday} className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-3 py-2.5 text-center text-sm font-bold leading-snug text-white shadow-lg shadow-orange-500/40 transition hover:scale-[1.02] hover:brightness-110 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 disabled:cursor-not-allowed disabled:from-emerald-600 disabled:via-emerald-600 disabled:to-emerald-700 disabled:shadow-none disabled:hover:scale-100 sm:px-5"/>}>
                 {completedToday?<Check aria-hidden="true" className="h-4 w-4 shrink-0"/>:<Zap aria-hidden="true" className="h-4 w-4 shrink-0"/>}
                 <span>{completedToday?copy.done:copy.play}</span>{!completedToday&&<ArrowRight aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block"/>}
               </DialogTrigger>
             </div>
           </div>
-          <div className="grid gap-3 border-t border-border bg-muted/20 px-4 py-3 sm:px-5 md:grid-cols-[auto_1fr_auto] md:items-center">
+          <div className="grid gap-3 border-t border-orange-300/50 bg-orange-500/5 px-4 py-3 dark:border-orange-400/20 dark:bg-black/20 sm:px-5 md:grid-cols-[auto_1fr_auto] md:items-center">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm"><Clock3 aria-hidden="true" className="h-4 w-4"/>{copy.timer}</div>
             <div className="grid max-w-[17rem] grid-cols-7 gap-1.5 md:justify-self-center" aria-label="Last seven days activity">
-              {Array.from({length:7},(_,i)=>{const date=new Date();date.setDate(date.getDate()-(6-i));const key=getLocalDateKey(date);const done=state.completedDates.includes(key);return <span key={key} title={key} aria-label={key+(done?' completed':' not completed')} className={`flex aspect-square w-full min-w-0 items-center justify-center rounded-lg border text-xs font-semibold sm:h-8 sm:w-8 ${done?'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300':'border-border bg-background/70 text-muted-foreground'} ${i===6?'ring-1 ring-sky-500/60':''}`}>{done?'✓':['S','M','T','W','T','F','S'][date.getDay()]}</span>;})}
+              {Array.from({length:7},(_,i)=>{const date=new Date();date.setDate(date.getDate()-(6-i));const key=getLocalDateKey(date);const done=state.completedDates.includes(key);return <span key={key} title={key} aria-label={key+(done?' completed':' not completed')} className={`flex aspect-square w-full min-w-0 items-center justify-center rounded-lg border text-xs font-semibold sm:h-8 sm:w-8 ${done?'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300':'border-border bg-background/70 text-muted-foreground'} ${i===6?'ring-2 ring-orange-500/70':''}`}>{done?'✓':['S','M','T','W','T','F','S'][date.getDay()]}</span>;})}
             </div>
             <p className="text-xs text-muted-foreground md:text-right">{state.todayScore!==null?`${copy.score}: ${state.todayScore}/5 · ${state.todayTimeSeconds}s`:copy.start}</p>
           </div>
@@ -107,7 +109,7 @@ function DailyStreakContent() {
       <DialogContent showCloseButton={false} finalFocus={launchButton} className="!grid max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] gap-0 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-0 text-foreground shadow-2xl sm:w-full sm:max-w-2xl">
         <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border bg-muted/20 p-4 sm:px-6">
           <div className="min-w-0">
-            <p className="mb-1 text-xs font-semibold text-sky-700 dark:text-sky-300">{copy.timer}</p>
+            <p className="mb-1 text-xs font-semibold text-orange-700 dark:text-amber-300">{copy.timer}</p>
             <DialogTitle className="text-base font-bold leading-snug sm:text-lg">{copy.title}</DialogTitle>
             <DialogDescription className="sr-only">{copy.subtitle}</DialogDescription>
           </div>
@@ -115,7 +117,7 @@ function DailyStreakContent() {
         </div>
         <div className="min-w-0 p-4 sm:p-6">
           {finished ? <div className="space-y-4 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-sky-500/20 bg-sky-500/10"><Trophy aria-hidden="true" className="h-8 w-8 text-sky-700 dark:text-sky-300"/></div>
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-orange-500/30 bg-orange-500/10"><Trophy aria-hidden="true" className="h-8 w-8 text-orange-700 dark:text-amber-300"/></div>
             <h3 className="text-2xl font-bold">{state.currentStreak} {copy.streak}!</h3>
             <p className="text-muted-foreground">{copy.score}</p>
             <p className="text-4xl font-extrabold tabular-nums">{state.todayScore}<span className="text-xl text-muted-foreground">/5</span></p>
@@ -129,7 +131,7 @@ function DailyStreakContent() {
               <p className="font-semibold" aria-live="polite">Q{Math.min(questionIndex+1,5)} / 5 · {question.topic}</p>
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5 font-medium tabular-nums"><Clock3 aria-hidden="true" className="h-4 w-4"/>{seconds}/90s</span>
             </div>
-            <div className="mb-5 grid grid-cols-5 gap-1.5" aria-hidden="true">{questions.map((q,i)=><span key={q.id} className={`h-1.5 rounded-full ${i<=questionIndex?'bg-sky-500':'bg-muted'}`}/>)}</div>
+            <div className="mb-5 grid grid-cols-5 gap-1.5" aria-hidden="true">{questions.map((q,i)=><span key={q.id} className={`h-1.5 rounded-full ${i<=questionIndex?'bg-orange-500':'bg-muted'}`}/>)}</div>
             <h3 className="break-words text-lg font-bold leading-relaxed sm:text-xl">{question.question[language]}</h3>
             <div className="mt-4 grid gap-2 sm:grid-cols-2" role="group" aria-label="Answer choices">
               {question.options[language].map((option,index)=><button key={index} type="button" disabled={selected!==null} onClick={()=>choose(index)} className={`flex min-h-12 min-w-0 items-center gap-3 rounded-xl border p-3 text-left text-sm font-medium transition-colors focus-visible:outline-ring ${selected===index?index===question.correctIndex?'border-emerald-500 bg-emerald-50 dark:bg-emerald-950':'border-rose-500 bg-rose-50 dark:bg-rose-950':'border-border bg-background hover:border-accent-ink hover:bg-accent-soft'}`}><span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-xs font-bold">{['A','B','C','D'][index]}</span><span className="min-w-0 break-words">{option}</span></button>)}

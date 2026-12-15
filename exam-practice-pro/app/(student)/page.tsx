@@ -20,6 +20,7 @@ import { api } from '@/lib/api';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DailyStreakWidget } from '@/components/streak/daily-streak-widget';
+import { LanguageSwitcher } from '@/components/exampro/exam-language';
 
 const difficultyFilters = [
   { id: 'Easy', label: 'Easy' },
@@ -214,10 +215,19 @@ export default function HomePage() {
                         href: '/?daily=1',
                         label: '3-Language Switching',
                         value: 'EN · हिं · বাং',
-                        note: 'Switch language live mid-test →',
+                        note: 'Tap to switch menu, daily quiz & mock tests',
                         icon: GraduationCap,
+                        isLanguage: true,
                       },
-                    ].map(stat => (
+                    ].map(stat => stat.isLanguage ? (
+                      <div key={stat.label} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-all hover:border-sky-400/50 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/50 sm:p-5">
+                        <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink dark:text-sky-400" />
+                        {/* Real, working switcher (same shared state as the header switcher). */}
+                        <div className="min-w-0 overflow-x-auto py-0.5"><LanguageSwitcher small /></div>
+                        <div className="mt-2 text-sm font-semibold text-foreground dark:text-foreground">{stat.label}</div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-slate-400">{stat.note}</p>
+                      </div>
+                    ) : (
                       <Link key={stat.label} href={stat.href} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-all hover:-translate-y-1 hover:border-sky-400/50 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/50 dark:hover:bg-[#151E32] sm:p-5">
                         <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink dark:text-sky-400" />
                         <div className="text-3xl font-extrabold tracking-tight tabular-nums text-foreground dark:text-white">{stat.value}</div>
