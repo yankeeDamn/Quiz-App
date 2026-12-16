@@ -52,6 +52,32 @@ async function intercept(route,anonymous=false){const request=route.request(),u=
  await guestPage.reload();await guestPage.getByRole('heading',{name:'Synthetic Alpha',exact:true}).waitFor();assert.equal(await guestPage.getByAltText('Synthetic Alpha logo').count(),0);await guest.close();
  // Start a fresh student session and navigate directly to the protected routes.
  // A Link click followed immediately by reload can reload the previous settings URL.
+ // Exercise the anonymous builder separately from the approved institute settings.
+ const preview=await browser.newContext({viewport:{width:390,height:844}});
+ await preview.route('**/*',route=>intercept(route,true));const previewPage=await preview.newPage();
+ await previewPage.goto(origin+'/exampro#portal');
+ await previewPage.getByLabel('Institute name',{exact:true}).fill('Synthetic Preview');
+ await previewPage.getByLabel('Upload or replace preview logo').setInputFiles({name:'preview.png',mimeType:'image/png',buffer:png});
+ await previewPage.getByAltText('Uploaded portal logo',{exact:true}).waitFor();
+ await previewPage.getByAltText('Preview of institute logo',{exact:true}).waitFor();
+ assert.ok(await previewPage.getByAltText('Uploaded portal logo',{exact:true}).evaluate(img=>img.complete&&img.naturalWidth>0));
+ await previewPage.getByRole('link',{name:'Open public portal preview',exact:true}).click();
+ await previewPage.waitForURL('**/exampro/portal?*');
+ await previewPage.getByAltText('Synthetic Preview logo',{exact:true}).waitFor();
+ await previewPage.reload();await previewPage.getByAltText('Synthetic Preview logo',{exact:true}).waitFor();
+ const shareUrl=new URL(previewPage.url());shareUrl.searchParams.delete('localPreview');
+ const sharedContext=await browser.newContext();await sharedContext.route('**/*',route=>intercept(route,true));
+ const sharedPage=await sharedContext.newPage();await sharedPage.goto(shareUrl.href);
+ await sharedPage.getByRole('heading',{name:'Synthetic Preview',exact:true}).waitFor();
+ assert.equal(await sharedPage.getByAltText('Synthetic Preview logo',{exact:true}).count(),0,'anonymous shared link must not expose local image');
+ await sharedContext.close();
+ await previewPage.goto(origin+'/exampro#portal');await previewPage.getByAltText('Uploaded portal logo',{exact:true}).waitFor();
+ await previewPage.getByRole('button',{name:'Remove logo',exact:true}).click();
+ await previewPage.getByRole('link',{name:'Open public portal preview',exact:true}).click();
+ await previewPage.waitForURL('**/exampro/portal?*');
+ await previewPage.getByRole('heading',{name:'Synthetic Preview',exact:true}).waitFor();
+ assert.equal(await previewPage.getByAltText('Synthetic Preview logo',{exact:true}).count(),0);
+ await preview.close();
  await context.close();role='student';calls=[];
  const student=await browser.newContext({viewport:{width:390,height:844}});
  await student.route('**/*',route=>intercept(route));page=await student.newPage();page.on('pageerror',e=>errors.push(e.message));
