@@ -11,6 +11,8 @@ async function intercept(route,anonymous=false){const request=route.request(),u=
  if(u.pathname==='/api/auth/backend-token')return anonymous?reply({error:'Unauthenticated'},401):reply({token:'synthetic-ui-only'});
  if(u.pathname.startsWith('/api/v1/')){
   const p=u.pathname;calls.push({path:p,method:request.method()});
+  if(p==='/api/v1/exampro/competitive-topics'||p==='/api/v1/exampro/topic-accuracy')return reply({success:true,data:{topics:[]}});
+  if(p==='/api/v1/mocks')return reply({success:true,data:{tests:[]}});
   if(p==='/api/v1/institutes/my')return reply({success:true,data:{institutes:[{id:'a',slug:'synthetic-alpha',name:'Synthetic Alpha',status:'trial',role},{id:'b',slug:'synthetic-beta',name:'Synthetic Beta',status:'active',role:'student'}]}});
   if(p.endsWith('/workspace'))return reply({success:true,data:{institute:{id:'a',slug:'synthetic-alpha',name:'Synthetic Alpha',status:'trial',profile:savedProfile},role,permissions:perms[role],counts:role==='owner'?{students:10,batches:0,published_exams:0,submitted_attempts:0}:null,activity:[]}});
   if(p.endsWith('/members'))return reply({success:true,data:{members:[{user_id:'u',name:'Synthetic Student',email:'student@example.test',role:'student',status:'active'}]}});
@@ -54,12 +56,14 @@ async function intercept(route,anonymous=false){const request=route.request(),u=
  // A Link click followed immediately by reload can reload the previous settings URL.
  // Exercise the anonymous builder separately from the approved institute settings.
  const preview=await browser.newContext({viewport:{width:390,height:844}});
- await preview.route('**/*',route=>intercept(route,true));const previewPage=await preview.newPage();
+ await preview.route('**/*',route=>intercept(route,true));const previewPage=await preview.newPage();const ownerPage=page;page=previewPage;previewPage.on('pageerror',e=>errors.push(e.message));
  await previewPage.goto(origin+'/exampro#portal');
+ await previewPage.getByText('Branding updated. Open or share the public portal using the buttons below.',{exact:true}).waitFor();
  await previewPage.getByLabel('Institute name',{exact:true}).fill('Synthetic Preview');
  await previewPage.getByLabel('Upload or replace preview logo').setInputFiles({name:'preview.png',mimeType:'image/png',buffer:png});
  await previewPage.getByAltText('Uploaded portal logo',{exact:true}).waitFor();
  await previewPage.getByAltText('Preview of institute logo',{exact:true}).waitFor();
+ await previewPage.getByAltText('Uploaded portal logo',{exact:true}).evaluate(img=>img.decode());
  assert.ok(await previewPage.getByAltText('Uploaded portal logo',{exact:true}).evaluate(img=>img.complete&&img.naturalWidth>0));
  await previewPage.getByRole('link',{name:'Open public portal preview',exact:true}).click();
  await previewPage.waitForURL('**/exampro/portal?*');
@@ -77,7 +81,7 @@ async function intercept(route,anonymous=false){const request=route.request(),u=
  await previewPage.waitForURL('**/exampro/portal?*');
  await previewPage.getByRole('heading',{name:'Synthetic Preview',exact:true}).waitFor();
  assert.equal(await previewPage.getByAltText('Synthetic Preview logo',{exact:true}).count(),0);
- await preview.close();
+ await preview.close();page=ownerPage;
  await context.close();role='student';calls=[];
  const student=await browser.newContext({viewport:{width:390,height:844}});
  await student.route('**/*',route=>intercept(route));page=await student.newPage();page.on('pageerror',e=>errors.push(e.message));

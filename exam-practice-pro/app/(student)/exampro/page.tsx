@@ -108,10 +108,10 @@ export default function ExamProStudioPage() {
   useEffect(() => {
     let mounted = true;
     api<{topics:CompetitiveTopic[]}>('/api/v1/exampro/competitive-topics',{public:true})
-      .then(result=>{ if(mounted && result.success && result.data)setCompetitive(result.data.topics); })
+      .then(result=>{ if(mounted && result.success && Array.isArray(result.data?.topics))setCompetitive(result.data.topics); })
       .catch(()=>{ /* Older APIs do not have the metadata route. */ });
     api<{topics:TopicAccuracy[]}>('/api/v1/exampro/topic-accuracy',{optionalAuth:true})
-      .then(result=>{if(mounted&&result.success&&result.data){
+      .then(result=>{if(mounted&&result.success&&Array.isArray(result.data?.topics)){
         setAccuracy(Object.fromEntries(result.data.topics.map(topic=>[topic.topicId,topic])));
       }}).catch(()=>{ /* Guests do not have personal scored accuracy. */ });
     fetchCatalog().then(data => { if (mounted) { setTests(data); setCatalogStatus(''); } })
