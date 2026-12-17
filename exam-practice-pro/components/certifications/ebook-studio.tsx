@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect -- initialize account-scoped browser storage and refresh externally loaded data */
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, ClipboardList, FileText, LayoutDashboard, LibraryBig, LoaderCircle, Plus, Save, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { parseBulk } from "@/lib/admin";
 import {
@@ -104,7 +105,7 @@ export function EbookStudio({
     [bulk, setBulkValue] = useState(initialBook ? toBulk(initialBook) : ""),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
-    [tab, setTab] = useState(initialBook ? (workspace === "pdfs" || initialBook.pdfEditionOnly ? "pdf" : "content") : createPdfOnOpen && owner ? "pdf" : "inventory");
+    [tab, setTab] = useState(initialBook ? (workspace === "pdfs" || (!workspace && initialBook.pdfEditionOnly) ? "pdf" : "content") : createPdfOnOpen && owner ? "pdf" : "inventory");
   const [inventoryVersion, setInventoryVersion] = useState(0);
   const [bulkDirty, setBulkDirty] = useState(false);
   const [adminBooks,setAdminBooks]=useState<EbookSummary[]>(summaries);
@@ -466,7 +467,7 @@ export function EbookStudio({
   };
   const closeStudio = () => {
     if (busy || accessBusy) return;
-    if (dirty && !window.confirm("Close without saving these edits? You can save a local draft first.")) return;
+    if (!workspace && dirty && !window.confirm("Close without saving these edits? You can save a local draft first.")) return;
     onClose();
   };
   const approve = async (
@@ -524,7 +525,7 @@ export function EbookStudio({
         </div>
       </header>
       <div className="space-y-6 p-4 sm:p-7">
-        {workspace && <div className="grid grid-cols-2 gap-2 text-sm font-semibold"><a target={workspace==="ebooks"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/manage" aria-current={workspace==="ebooks"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="ebooks"?"bg-primary text-primary-foreground":"bg-card"}`}>Ebook Management</a><a target={workspace==="pdfs"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/pdfs" aria-current={workspace==="pdfs"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="pdfs"?"bg-primary text-primary-foreground":"bg-card"}`}>PDF Management</a></div>}
+        {workspace && <div className="grid grid-cols-2 gap-2 text-sm font-semibold"><Link target={workspace==="ebooks"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/manage" aria-current={workspace==="ebooks"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="ebooks"?"bg-primary text-primary-foreground":"bg-card"}`}>Ebook Management</Link><Link target={workspace==="pdfs"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/pdfs" aria-current={workspace==="pdfs"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="pdfs"?"bg-primary text-primary-foreground":"bg-card"}`}>PDF Management</Link></div>}
         <nav
           aria-label="Ebook command center"
           className="flex gap-1.5 overflow-x-auto rounded-2xl border border-border bg-card p-2 shadow-sm dark:border-border dark:bg-surface-2"
@@ -604,7 +605,7 @@ export function EbookStudio({
         {tab === "inventory" && workspace === "pdfs" && (
           <section className="space-y-4">
             <div className="grid gap-2 sm:grid-cols-2"><input className={input} aria-label="Search PDF library" placeholder="Search title or PDF filename" value={pdfSearch} onChange={e=>setPdfSearch(e.target.value)}/><select className={input} aria-label="Filter PDF status" value={pdfFilter} onChange={e=>setPdfFilter(e.target.value)}><option value="all">All ebooks</option><option value="attached">PDF attached</option><option value="missing">No PDF attached</option></select></div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{matchingPdfs.map(b=><article key={b.slug} className="min-w-0 space-y-3 rounded-xl border bg-card p-4"><p className="break-words font-bold">{b.title}</p><p className="text-xs text-muted-foreground">{b.accessLevel==="pro"||b.pdfOnlyPro?"Pro":"Free"} · {b.visibility.replaceAll("_"," ")} · {b.pdfUrl?"PDF attached":"No PDF"}</p>{b.pdfFileName && <p className="break-all text-xs">{b.pdfFileName}</p>}<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||accessBusy} onClick={()=>void load(b.slug).then(ok=>{if(ok)setTab("pdf");})} className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground">Manage PDF</button>{b.pdfUrl && <a className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold" href={`/certifications/learn/${encodeURIComponent(b.slug)}?view=pdf`} target="_blank" rel="noopener noreferrer">View PDF</a>}</div></article>)}</div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{matchingPdfs.map(b=><article key={b.slug} className="min-w-0 space-y-3 rounded-xl border bg-card p-4"><p className="break-words font-bold">{b.title}</p><p className="text-xs text-muted-foreground">{b.accessLevel==="pro"||b.pdfOnlyPro?"Pro":"Free"} · {b.visibility.replaceAll("_"," ")} · {b.pdfUrl?"PDF attached":"No PDF"}</p>{b.pdfFileName && <p className="break-all text-xs">{b.pdfFileName}</p>}<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||accessBusy} onClick={()=>void load(b.slug).then(ok=>{if(ok)setTab("pdf");})} className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground">Manage PDF</button>{b.pdfUrl && <Link className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold" href={`/certifications/learn/${encodeURIComponent(b.slug)}?view=pdf`} target="_blank" rel="noopener noreferrer">View PDF</Link>}<Link className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold" href={`/certifications/ebooks/manage?ebook=${encodeURIComponent(b.slug)}`} target="_blank" rel="noopener noreferrer">Edit details</Link></div></article>)}</div>
             {!matchingPdfs.length && <p role="status" className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No matching ebooks. Change filters or upload a new ebook.</p>}
           </section>
         )}
