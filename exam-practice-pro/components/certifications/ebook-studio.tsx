@@ -77,6 +77,8 @@ export function EbookStudio({
   summaries,
   initialBook,
   initialChapterId,
+  workspace,
+  createPdfOnOpen = false,
   onClose,
   onSaved,
 }: {
@@ -85,11 +87,13 @@ export function EbookStudio({
   summaries: EbookSummary[];
   initialBook?: EbookTrack;
   initialChapterId?: string;
+  workspace?: "ebooks" | "pdfs";
+  createPdfOnOpen?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [book, setBook] = useState<EbookTrack | null>(initialBook || null),
+  const [book, setBook] = useState<EbookTrack | null>(initialBook || (createPdfOnOpen && owner ? {...newBook(),pdfEditionOnly:true} : null)),
     [selected, setSelected] = useState(initialBook?.slug || ""),
     [chapterIndex, setChapterIndex] = useState(() =>
       Math.max(
@@ -100,7 +104,7 @@ export function EbookStudio({
     [bulk, setBulkValue] = useState(initialBook ? toBulk(initialBook) : ""),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
-    [tab, setTab] = useState(initialBook ? "content" : "inventory");
+    [tab, setTab] = useState(initialBook ? (workspace === "pdfs" || initialBook.pdfEditionOnly ? "pdf" : "content") : createPdfOnOpen && owner ? "pdf" : "inventory");
   const [inventoryVersion, setInventoryVersion] = useState(0);
   const [bulkDirty, setBulkDirty] = useState(false);
   const [adminBooks,setAdminBooks]=useState<EbookSummary[]>(summaries);
@@ -109,6 +113,8 @@ export function EbookStudio({
   const [accessBusy,setAccessBusy]=useState(false);
   const [dirty,setDirty]=useState(false);
   const [firstPdf, setFirstPdf] = useState<File | null>(null);
+  const [pdfSearch, setPdfSearch] = useState("");
+  const [pdfFilter, setPdfFilter] = useState("all");
   const proGatedCount=adminBooks.filter((item)=>item.accessLevel==="pro"&&!item.isBundledPublicEdition).length;
   const setBulk = (value: string) => {
     setBulkValue(value);
@@ -119,16 +125,21 @@ export function EbookStudio({
     [grantEmail, setGrantEmail] = useState(""),
     [restore, setRestore] = useState<EbookTrack | null>(null);
   useEffect(() => {
-    dialog.current?.showModal();
+    if (!workspace) dialog.current?.showModal();
     setRestore(loadDraft(identity));
-    if (!initialBook && owner) setBook(newBook());
-  }, [identity, owner, initialBook]);
+    if (!initialBook && owner) setBook(createPdfOnOpen ? {...newBook(),pdfEditionOnly:true} : newBook());
+  }, [identity, owner, initialBook, workspace, createPdfOnOpen]);
+  useEffect(() => {
+    if (!workspace || !dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [workspace, dirty]);
   const notify=(text:string,kind:"ok"|"error"="ok")=>{setMessage(text);setToast({text,kind});};
   useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(null),4500);return()=>window.clearTimeout(id);},[toast]);
   const refreshAdminBooks=async()=>{
-    if(!owner)return;
-    const result=await ebookAdminApi<{ebooks:EbookSummary[]}>("");
-    if(result.data)setAdminBooks(result.data.ebooks);
+    const result=owner ? await ebookAdminApi<{ebooks:EbookSummary[]}>("") : await ebookApi<{ebooks:EbookSummary[]}>("/ebooks");
+    if(result.data)setAdminBooks(owner ? result.data.ebooks : result.data.ebooks.filter(b=>b.permissions?.canEdit));
     else notify(result.error?.message||"Could not load ebook inventory.","error");
   };
   useEffect(()=>{void refreshAdminBooks();},[owner,inventoryVersion]);
@@ -454,6 +465,7 @@ export function EbookStudio({
     finally { setBusy(false); }
   };
   const closeStudio = () => {
+    if (busy || accessBusy) return;
     if (dirty && !window.confirm("Close without saving these edits? You can save a local draft first.")) return;
     onClose();
   };
@@ -476,18 +488,9 @@ export function EbookStudio({
     );
     if (result.success) void loadRequests();
   };
-  return (
-    <dialog
-      ref={dialog}
-      aria-label="Manage and publish ebooks"
-      onCancel={(event) => {
-        event.preventDefault();
-        closeStudio();
-      }}
-      onClose={onClose}
-      className="m-auto max-h-[94dvh] w-[min(98vw,104rem)] overflow-y-auto rounded-[2rem] border border-border/80 bg-background/95 p-0 text-foreground shadow-[0_32px_90px_-28px_rgba(15,23,42,0.6)] backdrop:bg-background/75 backdrop:backdrop-blur-sm dark:border-border dark:bg-background/95 dark:text-white [&_button]:transition-all [&_button]:duration-200 [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-4 [&_button]:focus-visible:ring-ring/20 [&_input]:transition-all [&_select]:transition-all [&_textarea]:transition-all"
-    >
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-gradient-to-r from-surface-1 via-surface-2 to-surface-2 px-5 py-5 text-foreground shadow-lg sm:px-8">
+  const matchingPdfs = adminBooks.filter(b=>`${b.title} ${b.pdfFileName||""} ${b.category}`.toLowerCase().includes(pdfSearch.toLowerCase()) && (pdfFilter==="all" || (pdfFilter==="attached" ? !!b.pdfUrl : !b.pdfUrl)));
+  const studioBody = (<>
+      <header className={`${workspace ? "relative rounded-t-2xl" : "sm:sticky sm:top-0"} z-30 border-b border-white/10 bg-gradient-to-r from-surface-1 via-surface-2 to-surface-2 px-4 py-3 text-foreground sm:px-8 sm:py-5`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-4">
             <div className="hidden h-12 w-12 shrink-0 place-items-center rounded-2xl border border-white/20 bg-card/10 sm:grid">
@@ -498,10 +501,10 @@ export function EbookStudio({
                 ExamPro / Content operations
               </p>
               <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-                Manage & Publish Ebooks
+                {workspace === "pdfs" ? "PDF Management" : "Manage & Publish Ebooks"}
               </h2>
               <p className="mt-1 text-xs leading-5 text-accent-ink/80">
-                One workspace for learning content, editions, assessments and reader access.
+                {workspace === "pdfs" ? "Upload, preview, replace and manage protected PDF editions." : "Manage your ebook library, chapters, assessments and reader access."}
               </p>
             </div>
           </div>
@@ -511,7 +514,7 @@ export function EbookStudio({
             </span>
             <button
               type="button"
-              aria-label="Close ebook studio"
+              aria-label={workspace ? "Back to learning library" : "Close ebook studio"}
               onClick={closeStudio}
               className="grid h-11 w-11 place-items-center rounded-xl border border-white/20 bg-card/10 text-white transition hover:bg-white/20"
             >
@@ -521,21 +524,22 @@ export function EbookStudio({
         </div>
       </header>
       <div className="space-y-6 p-4 sm:p-7">
+        {workspace && <div className="grid grid-cols-2 gap-2 text-sm font-semibold"><a target={workspace==="ebooks"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/manage" aria-current={workspace==="ebooks"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="ebooks"?"bg-primary text-primary-foreground":"bg-card"}`}>Ebook Management</a><a target={workspace==="pdfs"?undefined:"_blank"} rel="noopener noreferrer" href="/certifications/ebooks/pdfs" aria-current={workspace==="pdfs"?"page":undefined} className={`rounded-xl border p-3 text-center ${workspace==="pdfs"?"bg-primary text-primary-foreground":"bg-card"}`}>PDF Management</a></div>}
         <nav
           aria-label="Ebook command center"
           className="flex gap-1.5 overflow-x-auto rounded-2xl border border-border bg-card p-2 shadow-sm dark:border-border dark:bg-surface-2"
         >
-          {([
+          {((workspace === "pdfs" ? [["inventory","PDF library"],["pdf","PDF Manager"]] : [
             ["inventory", "Library overview"],
             ["content", "Chapter Studio"],
             ["pdf", "PDF Manager"],
             ["exam", "Exam Builder"],
             ...(owner ? [["access", `Access (${proGatedCount})`]] : []),
-          ] as string[][]).map(([id, label]) => (
+          ]) as string[][]).map(([id, label]) => (
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => { if(workspace === "ebooks" && id === "pdf") { window.open("/certifications/ebooks/pdfs" + (book?.revision ? "?ebook="+encodeURIComponent(book.slug) : ""), "_blank", "noopener,noreferrer"); return; } setTab(id); }}
               aria-pressed={tab === id}
               className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-all sm:text-sm ${tab === id ? "bg-primary text-primary-foreground shadow-md shadow-transparent/20" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground dark:text-muted-foreground dark:hover:bg-surface-2 dark:hover:text-foreground"}`}
             >
@@ -579,15 +583,15 @@ export function EbookStudio({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {dirty && <span className="rounded-full bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">Unsaved content edits</span>}
-            {owner && (
+            {owner && workspace !== "pdfs" && (
               <button type="button" disabled={busy || accessBusy}
                 onClick={startNew}
                 className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-border bg-gradient-to-r from-surface-1 to-surface-2 px-4 text-sm font-bold text-accent-ink shadow-sm hover:-translate-y-0.5 hover:border-border hover:shadow-md disabled:opacity-50 dark:border-border dark:from-surface-1/50 dark:to-surface-2/40 dark:text-accent-ink">
                 <Plus className="h-4 w-4"/> New ebook
               </button>
             )}
-            {owner && <button type="button" disabled={busy || accessBusy} onClick={startPdfNew} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-accent-soft px-4 text-sm font-bold text-accent-ink"><FileText className="h-4 w-4"/> Upload PDF as ebook</button>}
-            {book && tab !== "inventory" && !(book.pdfEditionOnly && !book.revision) && (
+            {owner && <button type="button" disabled={busy || accessBusy} onClick={() => { if(workspace === "ebooks") { window.open("/certifications/ebooks/pdfs?create=1","_blank","noopener,noreferrer"); return; } startPdfNew(); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-accent-soft px-4 text-sm font-bold text-accent-ink"><FileText className="h-4 w-4"/> Upload PDF as ebook</button>}
+            {!workspace && book && tab !== "inventory" && !(book.pdfEditionOnly && !book.revision) && (
               <button type="button" disabled={busy || accessBusy}
                 onClick={() => void handleSaveEbook()}
                 className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-gradient-to-r from-surface-1 to-surface-2 px-5 text-sm font-bold text-foreground shadow-lg shadow-transparent/20 hover:-translate-y-0.5 hover:from-surface-1 hover:to-surface-2 hover:shadow-xl disabled:opacity-50">
@@ -597,7 +601,14 @@ export function EbookStudio({
             )}
           </div>
         </div>
-        {tab === "inventory" && (
+        {tab === "inventory" && workspace === "pdfs" && (
+          <section className="space-y-4">
+            <div className="grid gap-2 sm:grid-cols-2"><input className={input} aria-label="Search PDF library" placeholder="Search title or PDF filename" value={pdfSearch} onChange={e=>setPdfSearch(e.target.value)}/><select className={input} aria-label="Filter PDF status" value={pdfFilter} onChange={e=>setPdfFilter(e.target.value)}><option value="all">All ebooks</option><option value="attached">PDF attached</option><option value="missing">No PDF attached</option></select></div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{matchingPdfs.map(b=><article key={b.slug} className="min-w-0 space-y-3 rounded-xl border bg-card p-4"><p className="break-words font-bold">{b.title}</p><p className="text-xs text-muted-foreground">{b.accessLevel==="pro"||b.pdfOnlyPro?"Pro":"Free"} · {b.visibility.replaceAll("_"," ")} · {b.pdfUrl?"PDF attached":"No PDF"}</p>{b.pdfFileName && <p className="break-all text-xs">{b.pdfFileName}</p>}<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||accessBusy} onClick={()=>void load(b.slug).then(ok=>{if(ok)setTab("pdf");})} className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground">Manage PDF</button>{b.pdfUrl && <a className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold" href={`/certifications/learn/${encodeURIComponent(b.slug)}?view=pdf`} target="_blank" rel="noopener noreferrer">View PDF</a>}</div></article>)}</div>
+            {!matchingPdfs.length && <p role="status" className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No matching ebooks. Change filters or upload a new ebook.</p>}
+          </section>
+        )}
+        {tab === "inventory" && workspace !== "pdfs" && (
           <>
             <EbookInventory
               owner={owner}
@@ -621,6 +632,7 @@ export function EbookStudio({
                 onSaved();
               }}
               onSelect={(slug, next) => {
+                 if(workspace === "ebooks" && next === "pdf"){window.open("/certifications/ebooks/pdfs?ebook="+encodeURIComponent(slug),"_blank","noopener,noreferrer");return;}
                 void load(slug).then((loaded) => {
                   if (loaded) setTab(next);
                 });
@@ -1385,7 +1397,7 @@ export function EbookStudio({
           </>
         )}
         {book && tab !== "inventory" && !(book.pdfEditionOnly && !book.revision) && (
-          <div className="sticky bottom-0 border-t bg-card py-4">
+          <div className={`${workspace ? "relative" : "sm:sticky sm:bottom-0"} border-t bg-card py-4`}>
             {" "}
             <div className="flex flex-wrap gap-3">
               <button
@@ -1574,6 +1586,20 @@ export function EbookStudio({
           </div>
         )}
       </div>
+    </>);
+  if (workspace) return <section aria-label={workspace==="pdfs"?"PDF Management":"Ebook Management"} className="min-w-0 w-full rounded-2xl border bg-background text-foreground">{studioBody}</section>;
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Manage and publish ebooks"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeStudio();
+      }}
+      onClose={onClose}
+      className="m-auto max-h-[94dvh] w-[min(98vw,104rem)] overflow-y-auto rounded-[2rem] border border-border/80 bg-background/95 p-0 text-foreground shadow-[0_32px_90px_-28px_rgba(15,23,42,0.6)] backdrop:bg-background/75 backdrop:backdrop-blur-sm dark:border-border dark:bg-background/95 dark:text-white [&_button]:transition-all [&_button]:duration-200 [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-4 [&_button]:focus-visible:ring-ring/20 [&_input]:transition-all [&_select]:transition-all [&_textarea]:transition-all"
+    >
+      {studioBody}
     </dialog>
   );
 }
