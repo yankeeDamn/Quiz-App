@@ -208,9 +208,9 @@ export function EbookInventory({
                   </div>
                 </td>
                 <td className="p-4 text-xs">
-                  {book.chapterCount} chapters
+                  {book.pdfEditionOnly ? "PDF-only ebook" : `${book.chapterCount} chapters`}
                   <br />
-                  {book.questionCount || 0} questions
+                  {book.pdfEditionOnly ? "No assessment" : `${book.questionCount || 0} questions`}
                   <br />
                   {book.pdfUrl ? "PDF attached" : "Printable edition"}
                 </td>
@@ -221,7 +221,7 @@ export function EbookInventory({
                       onClick={() => onSelect(book.slug, "content")}
                       className="min-h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft hover:text-accent-ink dark:border-border dark:bg-background dark:text-foreground"
                     >
-                      Edit chapters
+                      {book.pdfEditionOnly ? "Edit details" : "Edit chapters"}
                     </button>
                     <button
                       type="button"
@@ -230,13 +230,13 @@ export function EbookInventory({
                     >
                       Manage PDF
                     </button>
-                    <button
+                    {!book.pdfEditionOnly && <button
                       type="button"
                       onClick={() => onSelect(book.slug, "exam")}
                       className="min-h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft hover:text-accent-ink dark:border-border dark:bg-background dark:text-foreground"
                     >
                       Edit exam
-                    </button>
+                    </button>}
                     {owner && (
                       <button
                         type="button"
