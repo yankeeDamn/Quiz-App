@@ -12,6 +12,7 @@ import {
   Layers3,
   Search,
   Settings2,
+  FileText,
 } from "lucide-react";
 import { STARTER_EBOOKS } from "@/lib/ebooks-seed";
 import {
@@ -21,7 +22,6 @@ import {
   type EbookSummary,
 } from "@/lib/ebooks";
 import { EbookShare } from "./ebook-share";
-import { EbookStudio } from "./ebook-studio";
 const STARTERS = STARTER_EBOOKS;
 const FILTERS = ["All Tracks", ...EBOOK_CATEGORIES];
 export function StartLearningHub() {
@@ -35,7 +35,6 @@ export function StartLearningHub() {
   }>({ identity: "guest", books: STARTERS, owner: false, error: "" });
   const [search, setSearch] = useState(""),
     [category, setCategory] = useState("All Tracks"),
-    [studio, setStudio] = useState(false),
     [version, setVersion] = useState(0);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const books = state.identity === identity ? state.books : STARTERS;
@@ -60,6 +59,7 @@ export function StartLearningHub() {
       active = false;
     };
   }, [identity, version]);
+  useEffect(()=>{const refresh=()=>setVersion(v=>v+1);window.addEventListener("focus",refresh);return()=>window.removeEventListener("focus",refresh);},[]);
   useEffect(() => {
     const values: Record<string, number> = {};
     for (const book of books)
@@ -67,7 +67,7 @@ export function StartLearningHub() {
         100,
         Math.round(
           (readProgress(book.slug, identity).completed.length /
-            book.chapterCount) *
+            Math.max(1, book.chapterCount)) *
             100,
         ),
       );
@@ -99,16 +99,7 @@ export function StartLearningHub() {
             final skill assessment. Learn at your pace, one chapter at a time.
           </p>
         </div>
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => setStudio(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 text-sm font-semibold hover:bg-muted"
-          >
-            <Settings2 className="h-4 w-4" />
-            Manage & Publish Ebooks
-          </button>
-        )}
+        {canManage && <div className="flex flex-wrap gap-2"><Link href="/certifications/ebooks/manage" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 text-sm font-semibold hover:bg-muted"><Settings2 className="h-4 w-4"/>Manage Ebooks <ArrowUpRight className="h-3.5 w-3.5"/></Link><Link href="/certifications/ebooks/pdfs" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"><FileText className="h-4 w-4"/>Manage PDFs <ArrowUpRight className="h-3.5 w-3.5"/></Link></div>}
       </div>
       <div className="flex flex-col gap-4 rounded-2xl border bg-muted/20 p-4 sm:p-5">
         <label className="flex items-center gap-3 rounded-xl border bg-background px-4 py-3">
@@ -198,11 +189,11 @@ export function StartLearningHub() {
               <div className="mt-5 flex flex-wrap gap-4 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <Layers3 className="h-3.5 w-3.5" />
-                  {book.chapterCount} chapters
+                  {book.pdfEditionOnly ? "PDF ebook" : `${book.chapterCount} chapters`}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock3 className="h-3.5 w-3.5" />
-                  {book.durationMinutes} min
+                  {book.pdfEditionOnly ? "Read at your pace" : `${book.durationMinutes} min`}
                 </span>
               </div>
               {book.allowFullPdfDownload && (
@@ -215,7 +206,7 @@ export function StartLearningHub() {
                     : "Printable PDF edition ↗"}
                 </Link>
               )}
-              <div className="mt-5">
+              {!book.pdfEditionOnly && <div className="mt-5">
                 <div className="mb-2 flex justify-between text-xs">
                   <span className="text-muted-foreground">
                     Reading progress on this device
@@ -228,13 +219,13 @@ export function StartLearningHub() {
                   value={progress[book.slug] || 0}
                   className="h-1.5 w-full accent-primary"
                 />
-              </div>
+              </div>}
               <div className="mt-5 flex items-center justify-between gap-2">
                 <Link
                   href={`/certifications/learn/${book.slug}`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
-                  {progress[book.slug] ? "Continue learning" : "Start Learning"}
+                  {book.pdfEditionOnly ? "Read PDF" : progress[book.slug] ? "Continue learning" : "Start Learning"}
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
                 <EbookShare book={book} />
@@ -257,16 +248,7 @@ export function StartLearningHub() {
         recognize an ExamPro assessment; they are not vendor-issued or
         accredited certifications.
       </p>
-      {studio && canManage && (
-        <EbookStudio
-          key={identity}
-          identity={identity}
-          owner={owner}
-          summaries={books.filter((book) => owner || book.permissions?.canEdit)}
-          onClose={() => setStudio(false)}
-          onSaved={() => setVersion((value) => value + 1)}
-        />
-      )}
+
     </div>
   );
 }

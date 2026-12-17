@@ -106,16 +106,20 @@ function validateBook(raw, slug) {
   )
     fail("Unknown level.");
   const draftOnly = raw.visibility === "admin_only";
+  if (raw.pdfEditionOnly !== undefined && typeof raw.pdfEditionOnly !== "boolean") fail("Invalid PDF-only edition flag.");
+  const pdfEditionOnly = raw.pdfEditionOnly === true;
+  if (pdfEditionOnly && (SEEDS.has(slug) || raw.chapters?.length || raw.finalExamQuestions?.length || raw.linkedMockTestId)) fail("PDF-only editions cannot contain interactive chapters or assessments.");
+  if (pdfEditionOnly && ((raw.pdfUrl && raw.pdfUrl !== `/api/v1/ebooks/${slug}/pdf`) || (!draftOnly && !raw.pdfUrl))) fail("Upload a protected PDF before publishing a PDF-only edition.");
   if (
     !Array.isArray(raw.chapters) ||
     raw.chapters.length > 50 ||
-    (!draftOnly && raw.chapters.length < 1)
+    (!draftOnly && !pdfEditionOnly && raw.chapters.length < 1)
   )
     fail(draftOnly ? "Use 0–50 chapters for a private draft." : "Add 1–50 chapters before publishing.");
   if (
     !Array.isArray(raw.finalExamQuestions) ||
     raw.finalExamQuestions.length > 100 ||
-    (!draftOnly && raw.finalExamQuestions.length < 1)
+    (!draftOnly && !pdfEditionOnly && raw.finalExamQuestions.length < 1)
   )
     fail(draftOnly ? "Use 0–100 final exam questions for a private draft." : "Add 1–100 final exam questions before publishing.");
   const ids = new Set();
@@ -246,6 +250,7 @@ function validateBook(raw, slug) {
     pdfUrl = url.href;
   }
   return {
+    ...(pdfEditionOnly ? { pdfEditionOnly: true } : {}),
     studyProOnly: raw.studyProOnly === true,
     passPercent,
     marksPerCorrect,
@@ -568,7 +573,13 @@ function createEbooksService(db = database, clock = Date.now) {
       if ((raw.chapterOnlyPro !== undefined && raw.chapterOnlyPro !== chapterOnlyPro) ||
           (raw.freePreviewChapters !== undefined && raw.freePreviewChapters !== freePreviewChapters))
         fail("Use the confirmed chapter access controls to change chapter access or preview count.", 403);
-      const document = validateBook(raw, slug);
+      const document = validateBook({ ...raw, pdfEditionOnly: raw.pdfEditionOnly ?? (previous?.document.pdfEditionOnly === true) }, slug);
+      if (previous && (document.pdfEditionOnly === true) !== (previous.document.pdfEditionOnly === true)) fail("Ebook edition type is fixed at creation.");
+      if (create && document.pdfEditionOnly && document.visibility !== "admin_only") fail("Create the PDF-only edition as a private draft first.");
+      if (document.pdfEditionOnly && document.visibility !== "admin_only") {
+        const asset = (await client.query("SELECT 1 FROM ebook_pdf_assets WHERE slug=$1 AND bytes IS NOT NULL AND preview_bytes IS NOT NULL", [slug])).rows[0];
+        if (!previousAccess?.fullPdfStorageKey || !asset) fail("Upload a protected PDF before publishing.");
+      }
       if (chapterOnlyPro) {
         if (document.accessLevel !== "free") fail("Independent chapter access uses the existing Free edition.");
         document.chapterOnlyPro = true;
@@ -821,6 +832,10 @@ function createEbooksService(db = database, clock = Date.now) {
       // Switching visibility must validate *published* content, not rely on a
       // button and not silently mark incomplete drafts as learner-ready.
       const proposed = validateBook({ ...row.document, visibility: input.visibility }, slug);
+      if (proposed.pdfEditionOnly && input.visibility !== "admin_only") {
+        const asset = (await client.query("SELECT 1 FROM ebook_pdf_assets WHERE slug=$1 AND bytes IS NOT NULL AND preview_bytes IS NOT NULL", [slug])).rows[0];
+        if (!accessFields(row).fullPdfStorageKey || !asset) fail("Upload a protected PDF before publishing.");
+      }
       const saved = (await client.query(
         `UPDATE ebooks
          SET visibility=$2,document=$3,revision=revision+1,updated_at=NOW()
@@ -1083,6 +1098,7 @@ function createEbooksService(db = database, clock = Date.now) {
     return transaction(async (client) => {
       const { row, rights, monetization } = await read(slug, user, client, true);
       if(monetization?.locked) fail("Ebook pass or Pro required",403);
+      if (row.document.pdfEditionOnly === true) fail("PDF-only editions do not have an assessment.");
       // A learner can explicitly challenge the exam without completing chapters.
       const expires = new Date(clock() + row.document.examMinutes * 60000);
       const saved = (
