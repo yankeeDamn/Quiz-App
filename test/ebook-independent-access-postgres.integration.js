@@ -210,3 +210,39 @@ test("bundled chapter and PDF policies are independent and preserve prior learne
   await db.query("UPDATE ebooks SET document=$2,revision=$3,full_pdf_storage_key=$4,preview_pdf_storage_key=$5,free_preview_pages=$6,allow_full_pdf_download=$7,updated_at=$8 WHERE slug=$1",[slug,JSON.stringify(original.document),original.revision,original.full_pdf_storage_key,original.preview_pdf_storage_key,original.free_preview_pages,original.allow_full_pdf_download,original.updated_at]);
  }
 });
+
+
+test("PDF-first editions require real protected assets and preserve interactive publishing rules", async () => {
+  const slug = "pdf-first-" + require("node:crypto").randomUUID().slice(0,8);
+  const route = "/admin/ebooks/" + slug;
+  const draft = {slug,title:"PDF first fixture",subtitle:"PDF reading only",category:"Python",level:"Beginner to Pro",visibility:"admin_only",pdfEditionOnly:true,accessLevel:"free",freePreviewPages:2,allowFullPdfDownload:false,chapters:[],finalExamQuestions:[],examMinutes:20};
+  try {
+    const created = await call("/admin/ebooks","owner","POST",draft);
+    assert.ok([200,201].includes(created.status), JSON.stringify(created.json));
+    const book = created.json.data.ebook;
+    const publish = revision => call(route+"/visibility","owner","PATCH",{revision,visibility:"public"});
+    assert.equal((await publish(book.revision)).status,400);
+    assert.equal((await call(route,"owner","PUT",{...book,visibility:"public",pdfUrl:"/api/v1/ebooks/"+slug+"/pdf"})).status,400);
+    const pdf = await require("pdf-lib").PDFDocument.create();
+    for(let i=0;i<4;i++) pdf.addPage();
+    const upload = await fetch(base+"/api/v1"+route+"/pdf?filename=reading.pdf&revision="+book.revision,{method:"POST",headers:{"Content-Type":"application/pdf",Authorization:"Bearer "+token("owner")},body:Buffer.from(await pdf.save())});
+    assert.equal(upload.status,200);
+    const uploaded = (await upload.json()).data.ebook;
+    assert.equal(uploaded.visibility,"admin_only");
+    assert.equal((await fetch(base+"/api/v1/ebooks/"+slug+"/pdf")).status,404);
+    const published = await publish(uploaded.revision);
+    assert.equal(published.status,200,JSON.stringify(published.json));
+    const live = published.json.data.ebook;
+    assert.equal(live.pdfEditionOnly,true);
+    const reader = await call("/ebooks/"+slug);
+    assert.equal(reader.json.data.ebook.pdfEditionOnly,true);
+    assert.equal(reader.json.data.ebook.chapters.length,0);
+    assert.equal((await fetch(base+"/api/v1/ebooks/"+slug+"/pdf")).status,200);
+    assert.equal((await call(route,"owner","PUT",{...live,pdfUrl:""})).status,400);
+    assert.equal((await call(route,"owner","PUT",{...live,pdfEditionOnly:false})).status,400);
+    const interactive = await call("/admin/ebooks","owner","POST",{...draft,slug:slug+"-interactive",pdfEditionOnly:false,visibility:"public"});
+    assert.equal(interactive.status,400);
+  } finally {
+    await db.query("DELETE FROM ebooks WHERE slug=$1 OR slug=$2",[slug,slug+"-interactive"]);
+  }
+});
