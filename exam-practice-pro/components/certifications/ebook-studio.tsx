@@ -19,7 +19,7 @@ import {
   EbookExamSettings,
   EbookBackup,
 } from "./ebook-command-panels";
-import { PdfSettings } from "./ebook-pdf";
+import { PdfSettings, uploadProtectedPdf } from "./ebook-pdf";
 import { EbookMonetizationControls, type EbookAccessPatch } from "./ebook-monetization-controls";
 import { LessonMarkdown, CodeExample } from "./lesson-content";
 import { Field } from "@/components/admin/ui";
@@ -108,6 +108,7 @@ export function EbookStudio({
   const [archiveOpen,setArchiveOpen]=useState(false);
   const [accessBusy,setAccessBusy]=useState(false);
   const [dirty,setDirty]=useState(false);
+  const [firstPdf, setFirstPdf] = useState<File | null>(null);
   const proGatedCount=adminBooks.filter((item)=>item.accessLevel==="pro"&&!item.isBundledPublicEdition).length;
   const setBulk = (value: string) => {
     setBulkValue(value);
@@ -349,7 +350,7 @@ export function EbookStudio({
     }
     if (
       book.visibility !== "admin_only" &&
-      (!book.chapters.length || !(book.finalExamQuestions?.length))
+      !book.pdfEditionOnly && (!book.chapters.length || !(book.finalExamQuestions?.length))
     ) {
       notify(
         "Public and invite-only ebooks need at least one chapter and one assessment question. Keep an incomplete ebook private.",
@@ -418,6 +419,39 @@ export function EbookStudio({
     setDirty(false);
     setTab("content");
     notify("New ebook ready. Save it as a private draft before attaching a PDF.");
+  };
+  const startPdfNew = () => {
+    if (!owner || busy || accessBusy) return;
+    if (dirty && !window.confirm("Discard unsaved changes and start a PDF ebook?")) return;
+    setBook({...newBook(), pdfEditionOnly:true});
+    setFirstPdf(null); setSelected(""); setChapterIndex(0); setBulk(""); setDirty(false); setTab("pdf");
+    notify("Choose a PDF and enter its details. The ebook will remain private.");
+  };
+  const createPdfEdition = async () => {
+    if (!owner || !book?.pdfEditionOnly || book.revision || !firstPdf || busy || accessBusy) return;
+    if (book.title.trim().length < 3 || !/^[a-z0-9][a-z0-9-]{1,59}$/.test(book.slug)) {
+      notify("Enter a title and a unique lowercase slug (2–60 characters).","error"); return;
+    }
+    if (book.subtitle.trim().length < 3) { notify("Add a short description.","error"); return; }
+    if ((!firstPdf.name.toLowerCase().endsWith(".pdf") && firstPdf.type !== "application/pdf") || firstPdf.size > 3 * 1024 * 1024 || firstPdf.size < 8) {
+      notify("Choose a valid PDF of at most 3 MiB.","error"); return;
+    }
+    setBusy(true);
+    try {
+      const result = await ebookAdminApi<{ ebook: EbookTrack }>("", {method:"POST",body:{...book,visibility:"admin_only"}});
+      const saved = result.data?.ebook;
+      if (!saved?.revision) throw new Error(result.error?.message || "Could not create private ebook draft.");
+      setBook(saved); setSelected(saved.slug); setDirty(false); setInventoryVersion(v=>v+1);
+      try {
+        const uploaded = await uploadProtectedPdf(saved.slug,saved.revision,firstPdf);
+        setBook(uploaded); setFirstPdf(null); setInventoryVersion(v=>v+1);
+        notify("PDF ebook saved privately. Review the reader before publishing.");
+      } catch (error) {
+        notify("Private draft saved. Retry the upload in PDF Manager: " + (error instanceof Error ? error.message : "Upload failed."),"error");
+      }
+      onSaved();
+    } catch (error) { notify(error instanceof Error ? error.message : "Creation failed.","error"); }
+    finally { setBusy(false); }
   };
   const closeStudio = () => {
     if (dirty && !window.confirm("Close without saving these edits? You can save a local draft first.")) return;
@@ -552,7 +586,8 @@ export function EbookStudio({
                 <Plus className="h-4 w-4"/> New ebook
               </button>
             )}
-            {book && tab !== "inventory" && (
+            {owner && <button type="button" disabled={busy || accessBusy} onClick={startPdfNew} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-accent-soft px-4 text-sm font-bold text-accent-ink"><FileText className="h-4 w-4"/> Upload PDF as ebook</button>}
+            {book && tab !== "inventory" && !(book.pdfEditionOnly && !book.revision) && (
               <button type="button" disabled={busy || accessBusy}
                 onClick={() => void handleSaveEbook()}
                 className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-gradient-to-r from-surface-1 to-surface-2 px-5 text-sm font-bold text-foreground shadow-lg shadow-transparent/20 hover:-translate-y-0.5 hover:from-surface-1 hover:to-surface-2 hover:shadow-xl disabled:opacity-50">
@@ -628,7 +663,23 @@ export function EbookStudio({
           </>
         )}
         {tab === "pdf" &&
-          (book ? (
+          (book?.pdfEditionOnly && !book.revision ? (
+            <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+              <h3 className="text-xl font-bold">Create ebook from PDF</h3>
+              <p className="text-sm text-muted-foreground">No chapters or assessment required. A protected PDF is required before publication.</p>
+              <label className="grid gap-2 text-sm font-semibold">PDF file (max 3 MiB)<input type="file" accept=".pdf,application/pdf" disabled={busy} className={input} onChange={e=>{setFirstPdf(e.target.files?.[0]||null);setDirty(true);}}/></label>
+              <label className="grid gap-2 text-sm font-semibold">Title<input className={input} value={book.title} maxLength={180} disabled={busy} onChange={e=>change({title:e.target.value,slug:slugify(e.target.value)})}/></label>
+              <label className="grid gap-2 text-sm font-semibold">URL slug<input className={input} value={book.slug} maxLength={60} disabled={busy} onChange={e=>change({slug:e.target.value})}/></label>
+              <label className="grid gap-2 text-sm font-semibold">Description<textarea className={input} value={book.subtitle} maxLength={1000} disabled={busy} onChange={e=>change({subtitle:e.target.value})}/></label>
+              <label className="grid gap-2 text-sm font-semibold">Category<select className={input} value={book.category} disabled={busy} onChange={e=>change({category:e.target.value as EbookTrack["category"]})}>{EBOOK_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label>
+              <label className="grid gap-2 text-sm font-semibold">Access<select className={input} value={book.accessLevel} disabled={busy} onChange={e=>change({accessLevel:e.target.value as EbookTrack["accessLevel"]})}><option value="free">Free</option><option value="pro">Pro</option></select></label>
+              {book.accessLevel==="pro" && <label className="grid gap-2 text-sm font-semibold">Free preview pages (1–20)<input className={input} type="number" min={1} max={20} value={book.freePreviewPages} disabled={busy} onChange={e=>change({freePreviewPages:Number(e.target.value)})}/></label>}
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={book.allowFullPdfDownload} disabled={busy} onChange={e=>change({allowFullPdfDownload:e.target.checked,allowPdfDownload:e.target.checked})}/> Allow full PDF download</label>
+              <button type="button" className="min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50" disabled={!firstPdf||busy||accessBusy} onClick={()=>void createPdfEdition()}>{busy?"Creating private draft…":"Create private PDF ebook"}</button>
+            </section>
+          ) : book ? (
+            <>
+            {book.pdfEditionOnly && <section className="space-y-3 rounded-xl border border-border p-4"><h3 className="font-bold">PDF-only ebook</h3><p className="text-sm text-muted-foreground">Review the PDF and access settings before publishing.</p>{owner && <label className="grid gap-2 text-sm font-semibold">Visibility<select className={input} value={book.visibility} disabled={busy||accessBusy||!book.fullPdfStorageKey||dirty} onChange={e=>void commitVisibility(e.target.value as EbookTrack["visibility"])}><option value="admin_only">Private admin draft</option><option value="invite_only">Approved users only</option><option value="public">Public</option></select></label>}</section>}
             <PdfSettings
               book={book}
               onChange={change}
@@ -653,6 +704,7 @@ export function EbookStudio({
                 onSaved();
               }}
             />
+            </>
           ) : (
             <p>Select an ebook from Inventory first.</p>
           ))}
@@ -1332,7 +1384,7 @@ export function EbookStudio({
             )}
           </>
         )}
-        {book && tab !== "inventory" && (
+        {book && tab !== "inventory" && !(book.pdfEditionOnly && !book.revision) && (
           <div className="sticky bottom-0 border-t bg-card py-4">
             {" "}
             <div className="flex flex-wrap gap-3">
