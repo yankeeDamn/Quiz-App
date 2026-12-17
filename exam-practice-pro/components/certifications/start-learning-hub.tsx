@@ -198,11 +198,11 @@ export function StartLearningHub() {
               <div className="mt-5 flex flex-wrap gap-4 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <Layers3 className="h-3.5 w-3.5" />
-                  {book.chapterCount} chapters
+                  {book.pdfEditionOnly ? "PDF ebook" : `${book.chapterCount} chapters`}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock3 className="h-3.5 w-3.5" />
-                  {book.durationMinutes} min
+                  {book.pdfEditionOnly ? "Read at your pace" : `${book.durationMinutes} min`}
                 </span>
               </div>
               {book.allowFullPdfDownload && (
@@ -215,7 +215,7 @@ export function StartLearningHub() {
                     : "Printable PDF edition ↗"}
                 </Link>
               )}
-              <div className="mt-5">
+              {!book.pdfEditionOnly && <div className="mt-5">
                 <div className="mb-2 flex justify-between text-xs">
                   <span className="text-muted-foreground">
                     Reading progress on this device
@@ -228,13 +228,13 @@ export function StartLearningHub() {
                   value={progress[book.slug] || 0}
                   className="h-1.5 w-full accent-primary"
                 />
-              </div>
+              </div>}
               <div className="mt-5 flex items-center justify-between gap-2">
                 <Link
                   href={`/certifications/learn/${book.slug}`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
-                  {progress[book.slug] ? "Continue learning" : "Start Learning"}
+                  {book.pdfEditionOnly ? "Read PDF" : progress[book.slug] ? "Continue learning" : "Start Learning"}
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
                 <EbookShare book={book} />
