@@ -61,6 +61,8 @@ export interface EbookTrack {
   level: "Beginner to Pro" | "Intermediate" | "Advanced" | "Certification Cram";
   visibility: EbookVisibility;
   studyProOnly?: boolean;
+  /** Reading-only edition; distinct from independent PDF monetization. */
+  pdfEditionOnly?: boolean;
   accessLevel: "free" | "pro";
   /** Independent PDF protection while chapters remain Free. */
   chapterOnlyPro?: boolean;
