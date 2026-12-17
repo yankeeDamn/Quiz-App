@@ -243,6 +243,8 @@ test("PDF-first editions require real protected assets and preserve interactive 
     const interactive = await call("/admin/ebooks","owner","POST",{...draft,slug:slug+"-interactive",pdfEditionOnly:false,visibility:"public"});
     assert.equal(interactive.status,400);
   } finally {
+    // Remove dependent test PDF assets before their parent ebook records.
+    await db.query("DELETE FROM ebook_pdf_assets WHERE slug=$1 OR slug=$2",[slug,slug+"-interactive"]);
     await db.query("DELETE FROM ebooks WHERE slug=$1 OR slug=$2",[slug,slug+"-interactive"]);
   }
 });
