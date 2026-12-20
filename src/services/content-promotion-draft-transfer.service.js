@@ -78,23 +78,70 @@ async function ensureCurriculum(c,plan,raw){
  }
  return graph;
 }
-async function planDependencies(c,plan,tasks,curriculum){
+// A complete mock release deliberately allocates new bank topics and positions.
+// Compare the ordered, reviewed assessment itself, not its physical storage ranges.
+// Only the destination must be active: a reviewed inactive source definition can
+// be released through the existing separate, explicit mock publication workflow.
+function canonicalMock(def,questions,{target=false}={}){
+ const content=require('./content.service');
+ if(target&&def.active!==true)throw fail('Linked production mock is not published: '+def.id);
+ const {id,name,exam,level,tier,minutes}=def;
+ const marksPerCorrect=Number(def.marks_per_correct),negativeMarks=Number(def.negative_marks),passPercent=Number(def.pass_percent);
+ const checked=content.checkTest({name,exam,level,tier,minutes,marksPerCorrect,negativeMarks,passPercent,sections:def.sections},[...new Set(questions.map(q=>q.topic_id))]);
+ if(!checked.ok)throw fail('Linked mock '+id+': '+checked.error);
+ const byPosition=new Map(),seenIds=new Set();
+ for(const q of questions){
+  const key=q.topic_id+':'+q.position;
+  if(byPosition.has(key))throw fail('Duplicate linked mock question position: '+id);
+  byPosition.set(key,q);
+ }
+ const sections=checked.value.sections.map(s=>({name:s.name,parts:s.parts.map(p=>{
+  const ordered=[];
+  for(let i=p.from;i<p.to;i++){
+   const q=byPosition.get(p.topic+':'+i);
+   if(!q||seenIds.has(q.id))throw fail('Missing or duplicate linked mock question: '+id);
+   if(!content.checkQuestion(q).ok||q.active!==true||q.topic_active!==true||q.review_status!=='published'||!q.reviewed_by||!q.reviewed_at||!Number.isFinite(Date.parse(q.reviewed_at))||!['free','premium'].includes(q.access_tier)||(tier==='free'&&(q.access_tier!=='free'||q.reserved===true)))throw fail('Linked mock questions must be reviewed, active and eligible: '+id);
+   seenIds.add(q.id);
+   // The stable question UUID, option ordering, answer, editorial revision inputs
+   // and review attribution are all retained by the real complete mock release.
+   ordered.push({id:q.id,question:q.question,options:q.options,answer:q.answer,explanation:q.explanation,difficulty:q.difficulty,active:q.active,review_status:q.review_status,reviewed_at:new Date(q.reviewed_at).toISOString(),reviewed_by:q.reviewed_by,access_tier:q.access_tier});
+  }
+  return ordered;
+ })}));
+ return {id,name,exam,level,tier,minutes,marks_per_correct:marksPerCorrect,negative_marks:negativeMarks,pass_percent:passPercent,sections};
+}
+async function mockDependency(c,def,target){
+ const questions=await rows(c,`SELECT q.id,q.topic_id,q.position,q.question,q.options,q.answer,q.explanation,q.difficulty,q.active,q.review_status,q.reviewed_at,q.reviewed_by,q.access_tier,t.active AS topic_active,
+ EXISTS(SELECT 1 FROM mock_tests m CROSS JOIN LATERAL jsonb_array_elements(m.sections) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') part WHERE m.tier IN ('premium','pro') AND part->>'topic'=q.topic_id AND q.position >= (part->>'from')::int AND q.position < (part->>'to')::int) AS reserved
+ FROM mock_questions q JOIN mock_topics t ON t.id=q.topic_id
+ WHERE EXISTS(SELECT 1 FROM jsonb_array_elements($1::jsonb) s CROSS JOIN LATERAL jsonb_array_elements(s->'parts') p WHERE p->>'topic'=q.topic_id AND q.position >= (p->>'from')::int AND q.position < (p->>'to')::int)
+ ORDER BY q.topic_id,q.position`,[JSON.stringify(def.sections)]);
+ const canonical=canonicalMock(def,questions,{target});
+ const ready=await require('./content.service').publicationReadiness({id:def.id,name:def.name,exam:def.exam,level:def.level,tier:def.tier,minutes:def.minutes,marksPerCorrect:Number(def.marks_per_correct),negativeMarks:Number(def.negative_marks),passPercent:Number(def.pass_percent),sections:def.sections},c);
+ if(!ready.ok)throw fail('Linked mock '+def.id+': '+ready.error);
+ return digest(canonical);
+}
+async function planDependencies(c,plan,tasks,curriculum,{target=false}={}){
  const topics=curriculum.topics;
  const unique=xs=>[...new Set(xs.filter(Boolean))].sort();
  const resources=unique(tasks.map(t=>t.resource_id)),mocks=unique(tasks.map(t=>t.mock_id)),questions=unique(tasks.flatMap(t=>t.question_ids));
  const rr=await rows(c,'SELECT * FROM study_resources WHERE id=ANY($1::uuid[]) ORDER BY id',[resources]);
- const mm=await rows(c,'SELECT id,name,exam,tier,active,minutes,marks_per_correct,negative_marks,pass_percent,sections FROM mock_tests WHERE id=ANY($1::text[]) ORDER BY id',[mocks]);
+ const mm=await rows(c,'SELECT id,name,exam,level,tier,active,minutes,marks_per_correct,negative_marks,pass_percent,sections FROM mock_tests WHERE id=ANY($1::text[]) ORDER BY id',[mocks]);
  const qq=await rows(c,'SELECT id,topic_id,position,question,options,answer,explanation,difficulty,active,review_status,access_tier FROM mock_questions WHERE id=ANY($1::uuid[]) ORDER BY id',[questions]);
  const py=await rows(c,'SELECT question_id,exam_id,topic_id,exam_year,stage,session,language,source,verification,rights_notes FROM study_pyq_metadata WHERE question_id=ANY($1::uuid[]) ORDER BY question_id',[questions]);
  const books=unique(rr.map(x=>x.ebook_slug));
  const bb=await rows(c,'SELECT slug,document,visibility,access_level,archived FROM ebooks WHERE slug=ANY($1::text[]) ORDER BY slug',[books]);
- if(rr.length!==resources.length||mm.length!==mocks.length||qq.length!==questions.length||bb.length!==books.length)throw fail('Some referenced content is missing.');
+ if(mm.length!==mocks.length)throw fail('Linked mocks are missing. Complete their reviewed release first.');
+ if(rr.length!==resources.length||qq.length!==questions.length||bb.length!==books.length)throw fail('Some referenced content is missing.');
+ for(const t of tasks){const m=mm.find(x=>x.id===t.mock_id);if(m&&(plan.access_policy==='free'||t.preview)&&m.tier!=='free')throw fail('Free study tasks cannot link Pro mocks.');}
+ const mockFingerprints=[];
+ for(const m of mm)mockFingerprints.push({id:m.id,digest:await mockDependency(c,m,target)});
  if(tasks.some(t=>t.topic_id&&!topics.some(x=>x.id===t.topic_id)))throw fail('Task points outside its syllabus.');
  // Ignore environment-local timestamps and editor identities, but require exact
  // curriculum, question, resource and publication/access settings.
  const omit=(obj,keys)=>Object.fromEntries(Object.entries(obj).filter(([k])=>!keys.includes(k)));
  return digest({curriculum,
- rr:rr.map(x=>omit(x,['uploaded_by','uploaded_at'])),mm,qq,py,
+ rr:rr.map(x=>omit(x,['uploaded_by','uploaded_at'])),mm:mockFingerprints,qq,py,
  bb:bb.map(x=>({...x,document:omit(x.document,['ownerEmail','fullPdfStorageKey','previewPdfStorageKey'])}))});
 }
 async function sourceEbook(c,slug){
@@ -135,9 +182,9 @@ async function importStudy(c,data,actor){
  const days=data.days.map(cleanDay),tasks=data.tasks.map(cleanTask);
  const daySet=new Set(days.map(d=>d.day));
  if(daySet.size!==days.length||days.some(d=>d.day>plan.duration)||tasks.some(t=>!daySet.has(t.day)||t.question_ids.length>200||new Set(t.question_ids).size!==t.question_ids.length))throw fail('Invalid day or question mapping.',400);
- await c.query('LOCK TABLE study_plans,study_days,study_tasks,study_task_questions,study_exams,study_syllabuses,study_topics,study_prerequisites,study_resources,study_pyq_metadata,mock_tests,mock_questions,ebooks IN SHARE ROW EXCLUSIVE MODE');
+ await c.query('LOCK TABLE study_plans,study_days,study_tasks,study_task_questions,study_exams,study_syllabuses,study_topics,study_prerequisites,study_resources,study_pyq_metadata,mock_tests,mock_topics,mock_questions,ebooks IN SHARE ROW EXCLUSIVE MODE');
  const curriculum=await ensureCurriculum(c,plan,data.curriculum);
- if(await planDependencies(c,plan,tasks,curriculum)!==data.dependencies)throw fail('Production dependencies differ from staging. Review them first; nothing was copied.');
+ if(await planDependencies(c,plan,tasks,curriculum,{target:true})!==data.dependencies)throw fail('Production dependencies differ from staging. Review them first; nothing was copied.');
  const prior=await rows(c,'SELECT * FROM study_plans WHERE slug=$1 ORDER BY edition DESC',[plan.slug]);
  if(prior.some(p=>p.status==='draft'))throw fail('A production draft already exists. Review it before importing a new edition.');
  if(prior.some(p=>p.exam_id!==plan.exam_id))throw fail('Production slug belongs to another exam.');
@@ -243,4 +290,4 @@ async function publish(envelope,db=require('../config/database')){
  await c.query('COMMIT');return {...result,replayed:false};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
-module.exports={digest,source,inspect,receive,importStudy,importEbook,normalizeCurriculum,history,status,publish};
+module.exports={digest,source,inspect,receive,importStudy,importEbook,normalizeCurriculum,canonicalMock,history,status,publish};
