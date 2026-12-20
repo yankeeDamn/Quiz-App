@@ -5,7 +5,8 @@ services:
   - type: web
     name: exam-practice-pro-api
     runtime: node
-    buildCommand: npm ci --omit=dev && npm run db:migrate
+    # Apply reviewed database migrations separately; builds must never seed content.
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/v1/health/ready
     envVars:
