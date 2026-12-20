@@ -14,6 +14,7 @@ import { PublicationChecklist } from '@/components/admin/publication-checklist';
 import { MockReview } from '@/components/admin/mock-review';
 import { MockReleaseReadiness } from '@/components/admin/mock-release-readiness';
 import { MockManager } from '@/components/admin/mock-manager';
+import Link from 'next/link';
 
 interface Draft {
   id: string;
@@ -169,6 +170,7 @@ export function TestsTab({onEditQuestions,initialView='all',initialTestId=''}:{o
       <div role="group" aria-label="Admin mock views" className="flex flex-wrap gap-2">
         {([['all',`All mock definitions (${tests.length})`],['live','Live Catalogue'],['hidden',`Drafts / Hidden (${tests.filter(t=>!t.liveInCatalogue).length})`]] as const).map(([id,label])=><Button key={id} variant={view===id?'default':'outline'} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</Button>)}
       </div>
+      <div className={card+' flex flex-wrap items-center justify-between gap-3'}><div><h2 className="font-semibold">Cross-environment content publishing</h2><p className="text-sm text-muted-foreground">Review staged additions and release history in the dedicated workspace.</p></div><Button asChild variant="outline"><Link href="/admin/content-sync">Open Content Sync &amp; Publishing Center</Link></Button></div>
       {view==='live'?<LiveCatalogue definitions={tests} onEditQuestions={onEditQuestions}/>:<MockManager
         tests={tests} hiddenOnly={view==='hidden'} busy={busy} loading={loading} draftTestingEnabled={draftTestingEnabled} initialSearch={initialTestId}
         onCreate={()=>{setEditingId(null);setDraft(blank(firstTopic));}} onRefresh={()=>{setMsg(null);void load();}} onCheckDrafts={()=>void checkBulk()}

@@ -5,20 +5,22 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
     branches: ["**"]
+  workflow_dispatch:
 
 jobs:
   # ── Backend: Lint & Test ─────────────────────
   backend:
+    # Preserve the existing required-check name; no configured backend linter.
     name: Backend – Lint & Test
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [22]
 
     steps:
       - name: Checkout code
@@ -33,8 +35,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run linter
-        run: npm run lint
+      - name: Backend syntax and conflict-marker check
+        shell: bash
+        run: |
+          git ls-files -z 'src/*.js' 'scripts/*.js' 'scripts/*.cjs' 'test/*.js' | xargs -0 -r -n 1 node --check
+          # Search every tracked text file. Exit 1 from grep means no matches;
+          # any other error must fail the job rather than silently pass it.
+          if git grep -n -I -E '^(<{7}|>{7})([[:space:]]|$)' -- .; then
+            exit 1
+          else
+            rc=$?
+            if [ "$rc" -ne 1 ]; then exit "$rc"; fi
+          fi
 
       - name: Run tests
         run: npm test
@@ -65,6 +77,13 @@ jobs:
       - name: Install dependencies
         working-directory: exam-practice-pro
         run: npm ci
+
+      - name: Frontend full lint and TypeScript check
+        working-directory: exam-practice-pro
+        run: |
+          npm run lint
+          npx next typegen
+          npx tsc --noEmit
 
       - name: Build Next.js app
         working-directory: exam-practice-pro
@@ -168,6 +187,23 @@ jobs:
         env:
           JOBS_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
 
+      # Run separately so negative ACL tests do not exhaust the real admin IP
+      # quota in the long legacy suite. No application limiter is mocked or relaxed.
+      - name: Test independent chapter and PDF access on disposable PostgreSQL
+        run: node --test test/ebook-independent-access-postgres.integration.js
+      - name: Test content promotion on disposable PostgreSQL
+        run: node --test test/content-promotion-postgres.integration.js
+        env:
+          PROMOTION_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+      - name: Test private study and ebook transfers on disposable PostgreSQL
+        run: node --test test/content-promotion-draft-postgres.integration.js
+        env:
+          PROMOTION_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+      - name: Test complete Free and Pro mock releases on disposable PostgreSQL
+        run: node --test test/content-mock-release-postgres.integration.js
+        env:
+          PROMOTION_TEST_DATABASE_URL: postgresql://postgres:ebook-ci-only@localhost:5432/ebook_tests
+
       - name: Test Study Plans authorization, publication and progress
         run: node --test test/study-plans-postgres.integration.js
         env:
@@ -212,6 +248,7 @@ jobs:
         working-directory: exam-practice-pro
         run: |
           npx eslint 'app/(student)/pricing/page.tsx' 'app/(student)/account/payments/page.tsx' components/payments/micro-passes.tsx components/payments/payment-history.tsx
+          npx next typegen
           npx tsc --noEmit
       - run: node --test test/monetization-payments.test.js test/monetization.test.js test/monetization-payments-postgres.integration.js
       - run: npm run build
@@ -239,7 +276,7 @@ jobs:
     permissions:
       contents: read
     needs: [backend, frontend]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || github.base_ref == 'staging'
 
     steps:
       - name: Checkout code

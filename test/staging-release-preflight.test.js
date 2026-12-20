@@ -35,9 +35,15 @@ function fixture({ betaSchema = false, academicApproved = 0, hindiVerified = 0, 
       if (sql.includes('FROM public.mock_topics')) return {
         rows: topicIds.map((id, i) => ({ id, active: false, question_count: brokenTopic && i === 0 ? 24 : 25 })),
       };
-      if (sql.includes('FROM public.mock_question_reviews')) return {
+      if (sql.includes('FROM public.mock_question_reviews')) {
+        assert.match(sql, /JOIN public\.mock_questions q ON q\.id=r\.question_id/);
+        assert.match(sql, /expected\.test_id=r\.test_id AND expected\.topic_id=q\.topic_id/);
+        assert.deepEqual(params[0], Object.entries(MOCK_TOPICS).flatMap(([id, topics]) => topics.map(() => id)));
+        assert.deepEqual(params[1], Object.values(MOCK_TOPICS).flat());
+        return {
         rows: mockIds.map(test_id => ({ test_id, review_rows: academicApproved, academic_approved: academicApproved, hindi_verified: hindiVerified })),
-      };
+        };
+      }
       throw new Error('Unexpected SQL in read-only preflight: ' + sql);
     },
   };
@@ -88,4 +94,22 @@ test('schema failures and missing read-only mode roll back instead of continuing
     assert.equal(client.history.at(-1).sql, 'ROLLBACK');
     assert.equal(client.history.some(call => call.sql === 'COMMIT'), false);
   }
+});
+
+
+test('extra reviews cannot satisfy the exact mock signoff count', async () => {
+  const snapshot = await collectSnapshot(fixture({ betaSchema: true, academicApproved: 101, hindiVerified: 75 }));
+  const report = evaluateSnapshot(snapshot);
+  assert.equal(report.status, 'BLOCKED');
+  assert.ok(report.blockers.some(line => line.includes('independent reviews pending')));
+  assert.equal(report.publicationAuthorized, false);
+});
+
+test('one active source topic blocks release even when the parent mock remains a draft', async () => {
+  const snapshot = await collectSnapshot(fixture({ betaSchema: true, academicApproved: 100, hindiVerified: 75 }));
+  snapshot.topics[0].active = true;
+  const report = evaluateSnapshot(snapshot);
+  assert.equal(report.status, 'BLOCKED');
+  assert.ok(report.blockers.some(line => line.includes(snapshot.topics[0].id) && line.includes('remain inactive')));
+  assert.equal(report.publicationAuthorized, false);
 });
