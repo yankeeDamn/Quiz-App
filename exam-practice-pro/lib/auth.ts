@@ -8,7 +8,7 @@ const globalForAuth = globalThis as typeof globalThis & { __ephemeralAuthSecret?
 const authSecret =
   process.env.AUTH_SECRET ||
   process.env.NEXTAUTH_SECRET ||
-  (process.env.NODE_ENV !== 'production'
+  (process.env.NODE_ENV !== 'production' && process.env.NEXT_PHASE !== 'phase-production-build'
     ? (globalForAuth.__ephemeralAuthSecret ??= randomBytes(32).toString('hex'))
     : undefined);
 

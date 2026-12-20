@@ -1,9 +1,9 @@
+import { track as vercelTrack } from '@vercel/analytics';
 import { createTracker } from './track-policy';
 export type { TrackEvent, TrackProps } from './track-policy';
-// Stripped @vercel/analytics for AI Studio compatibility.
-const noopTrack = () => {};
+
 export const track = createTracker(
-  noopTrack,
+  (event, props) => vercelTrack(event, props),
   () => typeof window !== 'undefined' && process.env.NODE_ENV === 'production',
 );
 

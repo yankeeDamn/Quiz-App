@@ -3,16 +3,16 @@
   "version": "1.0.0",
   "description": "Backend API for Exam Practice Pro: mock-test delivery, plan access and user data",
   "main": "src/server.js",
-  "workspaces": [
-    "exam-practice-pro"
-  ],
   "scripts": {
-    "start": "npm run start --workspace=exam-practice-pro",
-    "dev": "npm run dev --workspace=exam-practice-pro",
-    "build": "npm run build --workspace=exam-practice-pro",
-    "lint": "npm run lint --workspace=exam-practice-pro",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "start:api": "node src/server.js",
     "dev:api": "node --watch src/server.js",
+    "dev:preview": "npm run dev --prefix exam-practice-pro",
+    "start:preview": "npm run start --prefix exam-practice-pro",
+    "build": "npm run build --prefix exam-practice-pro",
+    "lint": "echo \"No linter configured\"",
+    "lint:frontend": "npm run lint --prefix exam-practice-pro",
     "test": "node --test test/*.test.js",
     "db:migrate": "node src/db/migrate.js",
     "audit:deployment": "node scripts/deployment-safety-audit.js",

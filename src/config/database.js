@@ -6,8 +6,8 @@ const logger = require('../utils/logger');
 /**
  * PostgreSQL connection pool.
  *
- * Reads DATABASE_URL from env.  When it is missing (local dev without a DB),
- * all queries are no-ops so the app can still start for frontend-only work.
+ * Reads DATABASE_URL from env. When it is missing, queries fail closed
+ * with HTTP 503 and isHealthy() returns false.
  */
 let pool = null;
 
@@ -33,29 +33,17 @@ function getPool() {
     return null;
   }
 
-  try {
-    pool = new Pool({
-      connectionString,
-      max: 20,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
-      ssl: resolveSslConfig(process.env),
-    });
+  pool = new Pool({
+    connectionString,
+    max: 20,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+    ssl: resolveSslConfig(process.env),
+  });
 
-    pool.on('error', (err) => {
-      logger.error({ err }, 'Unexpected PostgreSQL pool error');
-    });
-  } catch (err) {
-    logger.warn({ err }, 'DB not connected — mock active');
-    return {
-      query: async () => ({ rows: [], rowCount: 0 }),
-      connect: async () => ({
-        query: async () => ({ rows: [], rowCount: 0 }),
-        release: () => {},
-      }),
-      end: async () => {},
-    };
-  }
+  pool.on('error', (err) => {
+    logger.error({ err }, 'Unexpected PostgreSQL pool error');
+  });
 
   return pool;
 }

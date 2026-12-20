@@ -188,3 +188,39 @@ test('institute billing createOrder releases DB transaction before calling Cashf
   assert.equal(out.paymentSessionId, 'sess-123');
   assert.equal(out.amountPaise, 12345);
 });
+
+test('database module fails closed without silent mock fallback when Pool init throws', async () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require.resolve('../src/config/database.js'), 'utf8');
+  assert.doesNotMatch(source, /mock active/i);
+  assert.doesNotMatch(source, /query:\s*async\s*\(\)\s*=>\s*\(\{\s*rows:\s*\[\]/);
+
+  const prevUrl = process.env.DATABASE_URL;
+  try {
+    delete process.env.DATABASE_URL;
+    await db.end();
+    assert.equal(await db.isHealthy(), false);
+    await assert.rejects(() => db.query('SELECT 1'), /Database not configured/);
+  } finally {
+    if (prevUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevUrl;
+  }
+});
+
+test('root and frontend package configs stay separated for Render, Vercel, and CI', () => {
+  const fs = require('node:fs');
+  const rootPkg = JSON.parse(fs.readFileSync(require.resolve('../package.json'), 'utf8'));
+  const fePkg = JSON.parse(fs.readFileSync(require.resolve('../exam-practice-pro/package.json'), 'utf8'));
+  const nextConfig = fs.readFileSync(require.resolve('../exam-practice-pro/next.config.ts'), 'utf8');
+
+  assert.equal(rootPkg.workspaces, undefined, 'Root backend package.json must not declare npm workspaces');
+  assert.equal(rootPkg.scripts.start, 'node src/server.js', 'Render npm start must launch the Express API');
+  assert.doesNotMatch(rootPkg.scripts.lint, /workspace|eslint/, 'Backend CI lint must not invoke frontend ESLint');
+  assert.equal(fs.existsSync(require.resolve('../package-lock.json')), true);
+  assert.equal(fs.existsSync(require.resolve('../exam-practice-pro/package-lock.json')), true);
+
+  assert.equal(fePkg.scripts.dev, 'next dev');
+  assert.equal(fePkg.scripts.start, 'next start');
+  assert.ok(fePkg.dependencies['@vercel/analytics'], '@vercel/analytics must remain installed');
+  assert.match(nextConfig, /NEXT_OUTPUT_STANDALONE/);
+});
