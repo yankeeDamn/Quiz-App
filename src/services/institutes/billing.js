@@ -32,17 +32,25 @@ async function overview(user,slug){v.sandbox();return f.within(user,slug,'billin
 });}
 async function createOrder(user,slug,id,phone){
  const settings=requireEnabled();p.uuid(id);if(!/^[6-9]\d{9}$/.test(phone||''))throw p.fail('Enter a valid Indian mobile number');
- // Keep authorization locks through provider request (12s timeout) so role/tenant
- // revocation cannot race acceptance. Failed requests roll back; retries use same UUID.
- return f.within(user,slug,'billing:read',async(c,t)=>{
-  const order=(await c.query('SELECT *,clock_timestamp() AS checked_at FROM pilot_billing_orders WHERE institute_id=$1 AND id=$2 AND requested_by=$3 FOR UPDATE',[t.institute.id,id,user.id])).rows[0];
+ // Validate authorization and order state in a short transaction, then release
+ // DB locks before calling Cashfree (up to 12s timeout). Authorization and row
+ // state are re-verified in a second short transaction before returning the session.
+ const prepared=await f.within(user,slug,'billing:read',async(c,t)=>{
+  const order=(await c.query('SELECT *,clock_timestamp() AS checked_at FROM pilot_billing_orders WHERE institute_id=$1 AND id=$2 AND requested_by=$3 FOR SHARE',[t.institute.id,id,user.id])).rows[0];
   if(!order)throw p.fail('Order unavailable',404);
   if(!['quoted','pending'].includes(order.status)||order.mode!==settings.mode)throw p.fail('Order cannot be checked out',409);
   if(order.expires_at<=order.checked_at)throw p.fail('Quote expired; reconcile any payment before requesting another quote',409);
   const current=(await c.query('SELECT * FROM pilot_subscriptions WHERE institute_id=$1 AND billing_managed FOR SHARE',[t.institute.id])).rows[0];
   if(current?.current_period_end>order.checked_at&&(current.plan_code!==order.plan_code||v.keys.some(key=>current.limits?.[key]!==order.plan_snapshot.limits[key])))throw p.fail('Plan changes are available after the current period ends',409);
-  const remote=await pay.gateway('POST','/orders',{order_id:id,order_amount:order.amount_paise/100,order_currency:'INR',order_expiry_time:order.expires_at.toISOString(),customer_details:{customer_id:user.id,customer_email:user.email,customer_phone:phone},order_meta:{return_url:settings.frontend+'/institute/'+slug+'/billing?order='+id,notify_url:settings.backend+'/api/v1/institute-billing/webhook'}});
-  if(remote.order_id!==id||typeof remote.payment_session_id!=='string'||!remote.payment_session_id)throw p.fail('Invalid provider order response',502);
+  return {amountPaise:order.amount_paise,expiresAt:order.expires_at};
+ });
+ const remote=await pay.gateway('POST','/orders',{order_id:id,order_amount:prepared.amountPaise/100,order_currency:'INR',order_expiry_time:prepared.expiresAt.toISOString(),customer_details:{customer_id:user.id,customer_email:user.email,customer_phone:phone},order_meta:{return_url:settings.frontend+'/institute/'+slug+'/billing?order='+id,notify_url:settings.backend+'/api/v1/institute-billing/webhook'}});
+ if(remote.order_id!==id||typeof remote.payment_session_id!=='string'||!remote.payment_session_id)throw p.fail('Invalid provider order response',502);
+ return f.within(user,slug,'billing:read',async(c,t)=>{
+  const order=(await c.query('SELECT status,mode,amount_paise FROM pilot_billing_orders WHERE institute_id=$1 AND id=$2 AND requested_by=$3 FOR UPDATE',[t.institute.id,id,user.id])).rows[0];
+  if(!order)throw p.fail('Order unavailable',404);
+  if(order.status==='paid')throw p.fail('Order is already paid',409);
+  if(!['quoted','pending'].includes(order.status)||order.mode!==settings.mode)throw p.fail('Order cannot be checked out',409);
   await c.query("UPDATE pilot_billing_orders SET status='pending',provider_order_id=$2 WHERE institute_id=$1 AND id=$2",[t.institute.id,id]);
   await f.audit(c,t.institute.id,user,'billing.checkout.created',id);
   return {orderId:id,paymentSessionId:remote.payment_session_id,mode:settings.mode,amountPaise:order.amount_paise};
@@ -73,23 +81,37 @@ async function settle(c,order,remote){
  await f.audit(c,order.institute_id,{id:order.requested_by},'billing.provider_confirmed',order.id);
  return {status:'paid'};
 }
-async function reconcileOrder(c,instituteId,id){
+async function readOrderForReconcile(c,instituteId,id){
+ const order=(await c.query('SELECT id,institute_id,mode,status FROM pilot_billing_orders WHERE institute_id=$1 AND id=$2',[instituteId,id])).rows[0];
+ if(!order)throw p.fail('Order unavailable',404);
+ if(order.mode!=='sandbox')throw p.fail('Order environment mismatch',409);
+ return order;
+}
+async function settleOrderWithLock(c,instituteId,id,remote){
  const order=(await c.query('SELECT * FROM pilot_billing_orders WHERE institute_id=$1 AND id=$2 FOR UPDATE',[instituteId,id])).rows[0];
  if(!order)throw p.fail('Order unavailable',404);
  if(order.mode!=='sandbox')throw p.fail('Order environment mismatch',409);
  if(order.status==='paid')return {status:'paid'};
- // Query even after a checkout timeout: provider creation may have succeeded
- // while the local transaction rolled back. Only a matching PAID response settles.
- return settle(c,order,await pay.gateway('GET','/orders/'+id));
+ return settle(c,order,remote);
 }
-async function reconcile(user,slug,id){requireEnabled();p.uuid(id);return f.within(user,slug,'billing:read',(c,t)=>reconcileOrder(c,t.institute.id,id));}
+async function reconcile(user,slug,id){
+ requireEnabled();p.uuid(id);
+ const snapshot=await f.within(user,slug,'billing:read',(c,t)=>readOrderForReconcile(c,t.institute.id,id));
+ if(snapshot.status==='paid')return {status:'paid'};
+ // Query Cashfree outside any DB transaction so locks are never held across network I/O.
+ const remote=await pay.gateway('GET','/orders/'+id);
+ return f.within(user,slug,'billing:read',(c,t)=>settleOrderWithLock(c,t.institute.id,id,remote));
+}
 async function webhook(raw,signature,timestamp){
  requireEnabled();pay.verify(raw,signature,timestamp);
  let event;try{event=JSON.parse(raw.toString('utf8'));}catch{throw p.fail('Malformed webhook');}
  if(event.type!=='PAYMENT_SUCCESS_WEBHOOK'||event.data?.payment?.payment_status!=='SUCCESS')return {ignored:true};
  const id=p.uuid(event.data?.order?.order_id);
- const row=(await db.query('SELECT institute_id FROM pilot_billing_orders WHERE id=$1',[id])).rows[0];if(!row)throw p.fail('Order unavailable',404);
- return f.transaction(c=>reconcileOrder(c,row.institute_id,id));
+ const row=(await db.query('SELECT id,institute_id,mode,status FROM pilot_billing_orders WHERE id=$1',[id])).rows[0];if(!row)throw p.fail('Order unavailable',404);
+ if(row.mode!=='sandbox')throw p.fail('Order environment mismatch',409);
+ if(row.status==='paid')return {status:'paid'};
+ const remote=await pay.gateway('GET','/orders/'+id);
+ return f.transaction(c=>settleOrderWithLock(c,row.institute_id,id,remote));
 }
 async function cancel(user,slug){v.sandbox();return f.within(user,slug,'billing:read',async(c,t)=>{
  const row=(await c.query('UPDATE pilot_subscriptions SET cancel_at_period_end=true WHERE institute_id=$1 AND billing_managed RETURNING current_period_end',[t.institute.id])).rows[0];

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
+  output: 'standalone',
   // Proxy API requests to the Express backend in development.
   // In production the frontend calls the backend URL directly via NEXT_PUBLIC_API_URL.
   async rewrites() {

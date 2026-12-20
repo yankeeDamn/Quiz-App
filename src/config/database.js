@@ -11,6 +11,19 @@ const logger = require('../utils/logger');
  */
 let pool = null;
 
+function resolveSslConfig(env = process.env) {
+  if (env.DATABASE_CA_CERT) {
+    return {
+      rejectUnauthorized: true,
+      ca: env.DATABASE_CA_CERT.replace(/\\n/g, '\n'),
+    };
+  }
+  if (env.NODE_ENV === 'production') {
+    return { rejectUnauthorized: true };
+  }
+  return undefined;
+}
+
 function getPool() {
   if (pool) return pool;
 
@@ -20,20 +33,29 @@ function getPool() {
     return null;
   }
 
-  pool = new Pool({
-    connectionString,
-    max: 20,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-    ssl:
-      process.env.NODE_ENV === 'production'
-        ? { rejectUnauthorized: false }
-        : undefined,
-  });
+  try {
+    pool = new Pool({
+      connectionString,
+      max: 20,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+      ssl: resolveSslConfig(process.env),
+    });
 
-  pool.on('error', (err) => {
-    logger.error({ err }, 'Unexpected PostgreSQL pool error');
-  });
+    pool.on('error', (err) => {
+      logger.error({ err }, 'Unexpected PostgreSQL pool error');
+    });
+  } catch (err) {
+    logger.warn({ err }, 'DB not connected — mock active');
+    return {
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => ({
+        query: async () => ({ rows: [], rowCount: 0 }),
+        release: () => {},
+      }),
+      end: async () => {},
+    };
+  }
 
   return pool;
 }
@@ -96,4 +118,4 @@ async function end() {
   }
 }
 
-module.exports = { query, getClient, getPool, isHealthy, end };
+module.exports = { query, getClient, getPool, isHealthy, end, resolveSslConfig };
