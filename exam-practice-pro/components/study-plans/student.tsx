@@ -201,11 +201,10 @@ function StudyContent({
           ExamPro · Structured preparation
         </p>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {plan?.title || "Study Plans"}
+          Study Plans
         </h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          {plan?.description ||
-            "Build a steady routine with syllabus topics, guided practice and revision. Your progress stays with your account."}
+          Build a steady routine with syllabus topics, guided practice and revision. Your progress stays with your account.
         </p>
       </div>}
       {previewId && (
