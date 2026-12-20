@@ -459,17 +459,41 @@ function createEbooksService(db = database, clock = Date.now) {
         [emailOf(user)],
       )
     ).rows;
-    const summaries = await Promise.all(rows.map(async (row) => {
-      const rights = permissions(row, user, {
-        role: row.access_role,
-        status: row.access_status,
-      });
-      if (!rights.canRead) return null;
+    const monetization = require("./monetization.service");
+    const readable = rows
+      .map((row) => ({
+        row,
+        rights: permissions(row, user, {
+          role: row.access_role,
+          status: row.access_status,
+        }),
+      }))
+      .filter(({ rights }) => rights.canRead);
+    const needsEbookPolicy = readable.some(({ row }) => {
+      const merged = { ...row.document, ...accessFields(row) };
+      return merged.studyProOnly !== true && merged.isBundledPublicEdition !== true && (merged.accessLevel || "free") !== "free";
+    });
+    const needsStudyPro = !monetization.owner(user) && readable.some(({ row }) => {
+      const merged = { ...row.document, ...accessFields(row) };
+      return merged.studyProOnly === true;
+    });
+    const [ebookDocsRows, hasActiveEbookPass, studyProActive] = await Promise.all([
+      needsEbookPolicy ? monetization.documents("ebook") : Promise.resolve([]),
+      needsEbookPolicy ? monetization.entitlement(user, "IT_EBOOK_PACK_99") : Promise.resolve(false),
+      needsStudyPro ? require("./study-plans.service").pro(user) : Promise.resolve(false),
+    ]);
+    const preloaded = {
+      ebookDocs: new Map(ebookDocsRows.map((d) => [d.id, d])),
+      hasActiveEbookPass,
+      studyProActive: monetization.owner(user) ? true : studyProActive,
+    };
+    const summaries = await Promise.all(readable.map(async ({ row, rights }) => {
       const value = present(row, rights, true);
-      const policy = await require("./monetization.service").ebookPolicy(
+      const policy = await monetization.ebookPolicy(
         row.slug,
         user,
         { ...row.document, ...accessFields(row) },
+        preloaded,
       );
       if (policy) {
         value.monetization = policy;

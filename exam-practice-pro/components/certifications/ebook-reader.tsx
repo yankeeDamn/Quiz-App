@@ -277,17 +277,28 @@ function ReaderSession({
       );
     });
   };
+  if (!book && loading)
+    return (
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12" role="status" aria-label="Opening learning track">
+        <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+          <div className="ep-skeleton h-80 rounded-2xl" />
+          <div className="space-y-4">
+            <div className="ep-skeleton h-9 w-2/3 rounded-xl" />
+            <div className="ep-skeleton h-5 w-1/3 rounded-lg" />
+            <div className="ep-skeleton h-64 rounded-2xl" />
+          </div>
+        </div>
+      </main>
+    );
   if (!book)
     return (
       <main className="mx-auto w-full max-w-xl flex-1 px-4 py-16">
         <div className="rounded-2xl border bg-card p-7">
           <LockKeyhole className="h-9 w-9 text-accent-ink" />
           <h1 className="mt-4 text-2xl font-bold">
-            {loading
-              ? "Opening learning track…"
-              : code === "EBOOK_ACCESS_REQUIRED"
-                ? "Access Restricted — Request Admin Approval"
-                : "Ebook unavailable"}
+            {code === "EBOOK_ACCESS_REQUIRED"
+              ? "Access Restricted — Request Admin Approval"
+              : "Ebook unavailable"}
           </h1>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
             {error || "Checking access with the server."}

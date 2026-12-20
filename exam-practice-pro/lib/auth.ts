@@ -1,9 +1,19 @@
+import { randomBytes } from 'node:crypto';
 import NextAuth from 'next-auth';
 import GitHub from 'next-auth/providers/github';
 import Google from 'next-auth/providers/google';
 import Credentials from 'next-auth/providers/credentials';
 
+const globalForAuth = globalThis as typeof globalThis & { __ephemeralAuthSecret?: string };
+const authSecret =
+  process.env.AUTH_SECRET ||
+  process.env.NEXTAUTH_SECRET ||
+  (process.env.NODE_ENV !== 'production' && process.env.NEXT_PHASE !== 'phase-production-build'
+    ? (globalForAuth.__ephemeralAuthSecret ??= randomBytes(32).toString('hex'))
+    : undefined);
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  secret: authSecret,
   providers: [
     ...(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET ? [GitHub({ authorization: { params: { scope: 'read:user user:email' } } })] : []),
     ...(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET ? [Google] : []),
@@ -68,5 +78,5 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   session: {
     strategy: 'jwt',
   },
-  trustHost: Boolean(process.env.VERCEL || process.env.AUTH_TRUST_HOST),
+  trustHost: true,
 });

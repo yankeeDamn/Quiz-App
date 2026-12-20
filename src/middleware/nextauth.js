@@ -142,15 +142,27 @@ async function allowNextAuthGuest(req, _res, next) {
       algorithms: ['HS256'],
     });
 
+    const isVerifiedOAuth =
+      ['google', 'github'].includes(payload.provider) &&
+      payload.emailVerified === true &&
+      typeof payload.email === 'string' &&
+      payload.email.includes('@');
+
+    if (!isVerifiedOAuth) {
+      req.user = { id: 'guest', role: 'guest' };
+      req.isGuest = true;
+      return next();
+    }
+
     const user = {
       id: payload.sub,
-      email: payload.email || null,
+      email: payload.email,
       name: payload.name || null,
       image: payload.image || null,
-      provider: payload.provider || 'credentials',
+      provider: payload.provider,
     };
 
-    if (config.databaseUrl && ['google','github'].includes(payload.provider) && payload.emailVerified === true && payload.email) {
+    if (config.databaseUrl) {
       try {
         const dbUser = await upsertUser(user);
         user.id = dbUser.id;
@@ -159,7 +171,7 @@ async function allowNextAuthGuest(req, _res, next) {
         user.planExpiresAt = dbUser.plan_expires_at;
         user.role = dbUser.role;
       } catch {
-        req.user = { id: 'guest', role:'guest' };
+        req.user = { id: 'guest', role: 'guest' };
         req.isGuest = true;
         return next();
       }

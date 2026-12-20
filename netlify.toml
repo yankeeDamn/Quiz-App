@@ -1,0 +1,10 @@
+[build]
+  base = "exam-practice-pro"
+  command = "npm ci --include=dev && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

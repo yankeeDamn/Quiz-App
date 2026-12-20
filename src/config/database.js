@@ -6,10 +6,23 @@ const logger = require('../utils/logger');
 /**
  * PostgreSQL connection pool.
  *
- * Reads DATABASE_URL from env.  When it is missing (local dev without a DB),
- * all queries are no-ops so the app can still start for frontend-only work.
+ * Reads DATABASE_URL from env. When it is missing, queries fail closed
+ * with HTTP 503 and isHealthy() returns false.
  */
 let pool = null;
+
+function resolveSslConfig(env = process.env) {
+  if (env.DATABASE_CA_CERT) {
+    return {
+      rejectUnauthorized: true,
+      ca: env.DATABASE_CA_CERT.replace(/\\n/g, '\n'),
+    };
+  }
+  if (env.NODE_ENV === 'production') {
+    return { rejectUnauthorized: true };
+  }
+  return undefined;
+}
 
 function getPool() {
   if (pool) return pool;
@@ -25,10 +38,7 @@ function getPool() {
     max: 20,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
-    ssl:
-      process.env.NODE_ENV === 'production'
-        ? { rejectUnauthorized: false }
-        : undefined,
+    ssl: resolveSslConfig(process.env),
   });
 
   pool.on('error', (err) => {
@@ -96,4 +106,4 @@ async function end() {
   }
 }
 
-module.exports = { query, getClient, getPool, isHealthy, end };
+module.exports = { query, getClient, getPool, isHealthy, end, resolveSslConfig };

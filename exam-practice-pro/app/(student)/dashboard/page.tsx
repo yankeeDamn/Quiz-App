@@ -7,7 +7,7 @@ import { ContextualResourceCard } from '@/components/ads/contextual-resource-car
 import { SafeAdSense } from '@/components/ads/safe-adsense';
 import { LiveEventBanner } from '@/components/mocks/live-event-banner';
 import { EbookResults } from '@/components/certifications/ebook-results';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { api } from '@/lib/api';
 import Link from 'next/link';
@@ -29,24 +29,66 @@ import { StatsCard } from '@/components/dashboard/stats-card';
 import { PerformanceChart } from '@/components/dashboard/performance-chart';
 import { RecentQuizzes } from '@/components/dashboard/recent-quizzes';
 import { AchievementGrid } from '@/components/dashboard/achievement-badge';
-import { loadDashboardStats, loadQuizHistory, loadAchievements } from '@/lib/storage';
+import { LearningIntelligencePanel } from '@/components/dashboard/learning-intelligence-panel';
+import { computeLocalIntelligence, type LearningIntelligence } from '@/lib/learning-intelligence';
+import { loadDashboardStats, loadQuizHistory, loadAchievements, loadBookmarks } from '@/lib/storage';
 
 type CloudAttempt = {id:string;testId:string;title:string;startedAt:string;submittedAt:string|null;result:{score:number;total:number;percentage:number;passed:boolean}|null};
-export default function DashboardPage() { const ready=useClientReady(),storage=useUserStorage(); return ready&&storage.ready ? <DashboardContent key={storage.prefix}/> : <><Header/><main className="flex-1 p-8" role="status">Loading dashboard…</main><Footer/></>; }
+export default function DashboardPage() {
+  const ready=useClientReady(),storage=useUserStorage();
+  return ready&&storage.ready ? <DashboardContent key={storage.prefix}/> : (
+    <>
+      <Header/>
+      <main className="container mx-auto flex-1 space-y-6 px-4 py-8" role="status" aria-label="Loading dashboard">
+        <div className="ep-skeleton h-9 w-48" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="ep-skeleton h-20 rounded-xl" />
+          <div className="ep-skeleton h-20 rounded-xl" />
+          <div className="ep-skeleton h-20 rounded-xl" />
+          <div className="ep-skeleton h-20 rounded-xl" />
+        </div>
+        <div className="ep-skeleton h-64 rounded-2xl" />
+      </main>
+      <Footer/>
+    </>
+  );
+}
 function DashboardContent() {
   const {data:session,status} = useSession();
   const [cloud,setCloud] = useState<CloudAttempt[]>([]);
   const [cloudError,setCloudError] = useState('');
+  const [cloudIntelligence,setCloudIntelligence] = useState<LearningIntelligence | null>(null);
+  const [cloudDone,setCloudDone] = useState(false);
+  const cloudLoading = status === 'authenticated' && Boolean(session?.user?.email) && !cloudDone;
   useEffect(()=>{if(status!=='authenticated'||!session?.user?.email)return;
     let active=true;
-    void api<{attempts:CloudAttempt[]}>('/api/v1/exam-attempts').then(r=>{if(!active)return;
-      if(r.success&&r.data)setCloud(r.data.attempts);
-      else setCloudError(r.error?.message||'Could not retrieve cloud history');
-    });return()=>{active=false};
+    void Promise.all([
+      api<{attempts:CloudAttempt[]}>('/api/v1/exam-attempts'),
+      api<{intelligence:LearningIntelligence}>('/api/v1/exam-attempts/intelligence'),
+    ]).then(([attemptsRes, intelRes])=>{if(!active)return;
+      if(attemptsRes.success&&attemptsRes.data)setCloud(attemptsRes.data.attempts);
+      else setCloudError(attemptsRes.error?.message||'Could not retrieve cloud history');
+      if(intelRes.success&&intelRes.data?.intelligence)setCloudIntelligence(intelRes.data.intelligence);
+      setCloudDone(true);
+    }).catch(()=>{if(active)setCloudDone(true);});
+    return()=>{active=false};
   },[status,session?.user?.email]);
   const [stats] = useState(loadDashboardStats);
   const [history] = useState(loadQuizHistory);
   const [achievements] = useState(loadAchievements);
+  const [bookmarks] = useState(loadBookmarks);
+  const localIntelligence = useMemo(
+    () => computeLocalIntelligence(history, stats, bookmarks),
+    [history, stats, bookmarks],
+  );
+  const activeIntelligence =
+    cloudIntelligence && (cloudIntelligence.summary.completedAttempts > 0 || cloudIntelligence.summary.unfinishedCount > 0)
+      ? cloudIntelligence
+      : localIntelligence;
+  const intelligenceSource =
+    cloudIntelligence && (cloudIntelligence.summary.completedAttempts > 0 || cloudIntelligence.summary.unfinishedCount > 0)
+      ? 'cloud'
+      : 'local';
   const hasActivity = stats && (stats.totalAttempts > 0 || history.length > 0 || cloud.length > 0);
 
   return (
@@ -56,17 +98,21 @@ function DashboardContent() {
         <div className="container mx-auto px-4 py-8">
           {/* Header */}
           <div className="mb-8">
-            <h1 className="text-3xl font-bold">Dashboard</h1>
+            <p className="ep-eyebrow mb-1">ExamPro workspace</p>
+            <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
             <p className="text-muted-foreground mt-1">
-              Track your progress and performance
+              Track your progress, readiness and revision schedule
             </p>
           </div>
 
+          <LearningIntelligencePanel data={activeIntelligence} source={intelligenceSource} />
+
           <section className="mb-8 rounded-xl border bg-card p-5"><h2 className="text-xl font-bold">Synced exam results</h2>
             <p className="mt-1 text-sm text-muted-foreground">Completed scored ExamPro tests appear here after you sign in with the same verified account on any device. Guest and legacy practice progress stays local to this browser.</p>
-            {status !== 'authenticated' || !session?.user?.email ? <p className="mt-3 text-sm"><Link href="/auth/signin?callbackUrl=/dashboard" className="underline">Sign in to sync results</Link></p> : null}
-            {cloudError&&<p role="alert" className="mt-3 text-sm text-red-600">{cloudError}</p>}
-            <ul className="mt-3 divide-y">{cloud.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><span><strong>{item.title}</strong><span className="ml-2 text-muted-foreground">{item.submittedAt?'Submitted':'In progress'}</span></span><span>{item.result?`${item.result.score}/${item.result.total} (${item.result.percentage}%)`:''} <Link className="ml-2 underline" href={`/dashboard/attempts/${item.id}`}>{item.submittedAt?'Review':'Resume / inspect'}</Link></span></li>)}</ul>
+            {status !== 'authenticated' || !session?.user?.email ? <p className="mt-3 text-sm"><Link href="/auth/signin?callbackUrl=/dashboard" className="font-semibold text-accent-ink underline underline-offset-4">Sign in to sync results</Link></p> : null}
+            {cloudLoading && <div role="status" aria-label="Loading synced results" className="mt-4 space-y-2"><div className="ep-skeleton h-10" /><div className="ep-skeleton h-10" /></div>}
+            {cloudError&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{cloudError}</p>}
+            {!cloudLoading && cloud.length > 0 && <ul className="mt-3 divide-y">{cloud.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><span><strong>{item.title}</strong><span className="ml-2 text-muted-foreground">{item.submittedAt?'Submitted':'In progress'}</span></span><span className="tabular-nums">{item.result?`${item.result.score}/${item.result.total} (${item.result.percentage}%)`:''} <Link className="ml-2 font-medium text-accent-ink underline underline-offset-4" href={`/dashboard/attempts/${item.id}`}>{item.submittedAt?'Review':'Resume / inspect'}</Link></span></li>)}</ul>}
           </section>
           <EbookResults />
           {!hasActivity ? (
@@ -74,7 +120,7 @@ function DashboardContent() {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col items-center justify-center py-16"
+              className="flex flex-col items-center justify-center py-12"
             >
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-accent-soft dark:bg-accent-soft/50">
                 <BookOpen className="h-10 w-10 text-accent-ink dark:text-accent-ink" />

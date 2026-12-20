@@ -25,20 +25,20 @@ export function StatsCard({
   className,
 }: StatsCardProps) {
   return (
-    <Card className={cn('overflow-hidden', className)}>
+    <Card className={cn('overflow-hidden transition-colors hover:border-control-border', className)}>
       <CardContent className="p-6">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="mt-1 text-3xl font-bold">{value}</p>
+            <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{value}</p>
             {description && (
               <p className="mt-1 text-xs text-muted-foreground">{description}</p>
             )}
             {trend && (
               <p
                 className={cn(
-                  'mt-1 text-xs font-medium',
-                  trend.isPositive ? 'text-green-600' : 'text-red-600'
+                  'mt-1 text-xs font-medium tabular-nums',
+                  trend.isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                 )}
               >
                 {trend.isPositive ? '↑' : '↓'} {Math.abs(trend.value)}% from last
