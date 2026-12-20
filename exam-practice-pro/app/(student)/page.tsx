@@ -6,7 +6,7 @@ import { ContentReviewBadge } from '@/components/shared/content-review';
 import { useState, useMemo, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Reveal } from '@/components/motion/reveal';
-import { GraduationCap, Sparkles, Target, TrendingUp, Building2, Award, FileQuestion, ClipboardCheck, Layers3, ArrowUpRight } from 'lucide-react';
+import { GraduationCap, Target, TrendingUp, Building2, Award, FileQuestion, ClipboardCheck, Layers3, ArrowUpRight } from 'lucide-react';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { SearchBar } from '@/components/shared/search-bar';
@@ -153,86 +153,93 @@ export default function HomePage() {
               transition={{ duration: reduceMotion ? 0 : 0.4 }}
               className="mx-auto max-w-6xl"
             >
-              <div className="grid items-center gap-9 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
-                <div className="text-left">
-                  <p className="ep-eyebrow"><Sparkles className="h-4 w-4" /> EXAMPRO · LEARN WITH CONFIDENCE</p>
-                  <h1 className="mt-4 max-w-3xl text-4xl font-extrabold leading-[1.12] tracking-tight text-foreground dark:text-white sm:text-5xl lg:text-6xl">
-                    Practice for your <span className="ep-gradient-text">next big exam.</span>
+              <div className="grid items-stretch gap-9 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12">
+                <div className="flex flex-col justify-center text-left">
+                  <p className="ep-eyebrow">ExamPro · Practice and assessment platform</p>
+                  <h1 className="mt-4 max-w-3xl text-balance text-4xl font-extrabold leading-[1.1] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+                    Prepare smarter for your <span className="ep-gradient-text">next big exam.</span>
                   </h1>
-                  <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground dark:text-muted-foreground sm:text-lg">
-                    Prepare for SSC, Banking, Railways and IT certifications. Choose a live test,
-                    practise at your pace and learn from detailed explanations.
+                  <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+                    Timed mock tests for SSC, Banking, Railways, UPSC and IT certifications — paired with structured study plans, interactive ebooks and step-by-step explanations.
                   </p>
-                  <p className="mt-3 text-sm font-semibold text-foreground/80 dark:text-slate-300">
-                    Instant scoring · Negative marking · Hindi, Bangla &amp; English · Zero setup.
+                  <p className="mt-3 text-sm font-medium text-muted-foreground">
+                    Instant scoring <span aria-hidden="true">·</span> Negative marking <span aria-hidden="true">·</span> English, Hindi &amp; Bangla <span aria-hidden="true">·</span> Works on any device
                   </p>
-                  <div className="mt-7 grid gap-3 sm:flex sm:flex-wrap">
-                    <Button size="lg" className="ep-link-motion min-h-12 border-0 bg-gradient-to-r from-sky-500 to-indigo-600 px-6 text-white shadow-lg shadow-sky-500/20 transition hover:scale-[1.02] active:scale-[0.98]" asChild>
+                  <div className="mt-7 flex flex-wrap gap-3">
+                    <Button size="lg" className="ep-link-motion min-h-12 border-0 bg-gradient-to-r from-sky-500 to-indigo-600 px-6 text-white shadow-lg shadow-indigo-500/20 hover:brightness-110 active:scale-[0.98]" asChild>
                       <Link href="/india-mocks"><Target className="mr-2 h-5 w-5" /> Browse Live Tests <ArrowUpRight className="ml-2 h-4 w-4" /></Link>
                     </Button>
-                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 border-white/10 bg-white/5 px-6 backdrop-blur-md dark:border-white/10" asChild>
-                      <Link href="#quizzes"><span aria-hidden="true" className="mr-2">⚡</span> Free Quick Quizzes</Link>
+                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 px-6" asChild>
+                      <Link href="/study-plans">Study Plans</Link>
                     </Button>
-                    <Button size="lg" variant="outline" className="ep-link-motion min-h-12 rounded-full px-5" asChild>
-                      <Link href="/certifications?tab=start-learning"><span aria-hidden="true" className="mr-2">💻</span> IT Ebooks &amp; Certs</Link>
+                    <Button size="lg" variant="ghost" className="ep-link-motion min-h-12 px-4 text-accent-ink" asChild>
+                      <Link href="/certifications?tab=start-learning">IT Ebooks &amp; Certs</Link>
                     </Button>
                   </div>
-                  <div className="mt-4 flex flex-wrap gap-2" aria-label="Popular right now">
-                    <Link href="/india-mocks?exam=SSC" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🔥 SSC CGL Full Mock</Link>
-                    <Link href="/india-mocks?search=Polity" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🏛️ Indian Polity (Free)</Link>
-                    <Link href="/certifications?tab=start-learning" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🐍 Python Cheatcodes</Link>
-                    <Link href="/certifications?tab=start-learning" className="inline-flex min-h-9 items-center rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400/50">🤖 GitHub Copilot GH-300</Link>
+                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground" aria-label="Popular tracks">
+                    <span className="text-foreground/70">Popular:</span>
+                    <Link href="/india-mocks?exam=SSC" className="underline-offset-4 transition-colors hover:text-accent-ink hover:underline">SSC CGL Full Mock</Link>
+                    <span aria-hidden="true">·</span>
+                    <Link href="/india-mocks?search=Polity" className="underline-offset-4 transition-colors hover:text-accent-ink hover:underline">Indian Polity</Link>
+                    <span aria-hidden="true">·</span>
+                    <Link href="/certifications?tab=start-learning" className="underline-offset-4 transition-colors hover:text-accent-ink hover:underline">Python &amp; Cloud</Link>
+                    <span aria-hidden="true">·</span>
+                    <Link href="/certifications?tab=start-learning" className="underline-offset-4 transition-colors hover:text-accent-ink hover:underline">GitHub Copilot GH-300</Link>
                   </div>
-                  <Link href="/dashboard" className="mt-5 inline-flex min-h-9 items-center gap-2 text-sm font-medium text-accent-ink underline-offset-4 hover:underline dark:text-accent-ink">
-                    <TrendingUp className="h-4 w-4" /> Track your progress in the dashboard
-                  </Link>
+                  <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/60 pt-5 text-sm font-medium">
+                    <Link href="/dashboard" className="inline-flex min-h-9 items-center gap-2 text-accent-ink underline-offset-4 hover:underline">
+                      <TrendingUp className="h-4 w-4" /> Student dashboard &amp; progress
+                    </Link>
+                    <Link href="/institute" className="inline-flex min-h-9 items-center gap-2 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                      <Building2 className="h-4 w-4" /> For coaching institutes
+                    </Link>
+                  </div>
                 </div>
-                <div aria-label="ExamPro content statistics">
+                <div className="flex flex-col justify-center" aria-label="ExamPro content statistics">
                   <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     {[
                       {
                         href: '/india-mocks',
                         label: 'Verified Questions',
                         value: homeStats?.availableQuestions ? `${homeStats.availableQuestions.toLocaleString('en-IN')}+` : '—',
-                        note: 'With step-by-step explanations →',
+                        note: 'Step-by-step explanations',
                         icon: FileQuestion,
                       },
                       {
                         href: '/india-mocks?tier=all',
                         label: 'Ready-to-Play Tests',
                         value: (homeStats?.publishedMocks ?? homeStats?.liveTests)?.toLocaleString('en-IN') ?? '—',
-                        note: 'Full-length mocks & 12-min sprints →',
+                        note: 'Full mocks & 12-min sprints',
                         icon: ClipboardCheck,
                       },
                       {
                         href: '/certifications?tab=start-learning',
-                        label: 'Interactive Ebooks & PDFs',
+                        label: 'Interactive Ebooks',
                         value: '10 Tracks',
-                        note: 'Python · GH-300 · MD-102 · LLMs →',
+                        note: 'Python · GH-300 · MD-102 · LLMs',
                         icon: Layers3,
                       },
                       {
                         href: '/?daily=1',
-                        label: '3-Language Switching',
+                        label: '3-Language Support',
                         value: 'EN · हिं · বাং',
-                        note: 'Tap to switch menu, daily quiz & mock tests',
+                        note: 'Switch menus, daily quiz & mocks',
                         icon: GraduationCap,
                         isLanguage: true,
                       },
                     ].map(stat => stat.isLanguage ? (
-                      <div key={stat.label} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-all hover:border-sky-400/50 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/50 sm:p-5">
-                        <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink dark:text-sky-400" />
-                        {/* Real, working switcher (same shared state as the header switcher). */}
+                      <div key={stat.label} className="ep-home-stat min-w-0 p-4 transition-colors hover:border-sky-400/50 sm:p-5">
+                        <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink" />
                         <div className="min-w-0 overflow-x-auto py-0.5"><LanguageSwitcher small /></div>
-                        <div className="mt-2 text-sm font-semibold text-foreground dark:text-foreground">{stat.label}</div>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-slate-400">{stat.note}</p>
+                        <div className="mt-2 text-sm font-semibold text-foreground">{stat.label}</div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stat.note}</p>
                       </div>
                     ) : (
-                      <Link key={stat.label} href={stat.href} className="ep-home-stat min-w-0 rounded-2xl border border-border bg-card p-4 backdrop-blur-sm transition-all hover:-translate-y-1 hover:border-sky-400/50 dark:border-slate-800/90 dark:bg-[#111827]/85 dark:hover:border-sky-400/50 dark:hover:bg-[#151E32] sm:p-5">
-                        <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink dark:text-sky-400" />
-                        <div className="text-3xl font-extrabold tracking-tight tabular-nums text-foreground dark:text-white">{stat.value}</div>
-                        <div className="mt-1 text-sm font-semibold text-foreground dark:text-foreground">{stat.label}</div>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-slate-400">{stat.note}</p>
+                      <Link key={stat.label} href={stat.href} className="ep-home-stat min-w-0 p-4 transition-colors hover:border-sky-400/50 sm:p-5">
+                        <stat.icon aria-hidden="true" className="mb-3 h-9 w-9 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-accent-ink" />
+                        <div className="text-3xl font-extrabold tracking-tight tabular-nums text-foreground">{stat.value}</div>
+                        <div className="mt-1 text-sm font-semibold text-foreground">{stat.label}</div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stat.note}</p>
                       </Link>
                     ))}
                   </div>

@@ -44,7 +44,6 @@
     "jose": "^6.2.2",
     "jsonwebtoken": "^9.0.3",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.4.394",
     "pg": "^8.20.0",
     "pino": "^10.3.1",
     "pino-pretty": "^13.1.3"

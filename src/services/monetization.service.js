@@ -109,11 +109,11 @@ async function save(kind,id,r){
   d={isFreemiumGated:r.isFreemiumGated===true,freePreviewChapters:r.freePreviewChapters,requireProForPdf:r.requireProForPdf!==false};
  }else throw fail('Invalid configuration kind');return put(kind,id,d);
 }
-async function ebookPolicy(slug,user,book){
+async function ebookPolicy(slug,user,book,preloaded=null){
  // Only new ebooks explicitly created for Study Plans use this narrower scope.
  // Existing purchases and ebook passes retain their original scope.
  if(book?.studyProOnly===true){
-  const active=owner(user)||await require('./study-plans.service').pro(user);
+  const active=owner(user)||(preloaded?.studyProActive!==undefined?preloaded.studyProActive:await require('./study-plans.service').pro(user));
   return {freePreviewChapters:0,freePreviewPages:book.freePreviewPages||2,requireProForPdf:true,accessLevel:'pro',hasActiveEbookPass:false,isProSubscriber:active,locked:!active};
  }
  // Reader access is server-authoritative. The checkout feature flag controls sales,
@@ -121,9 +121,9 @@ async function ebookPolicy(slug,user,book){
  const bundled=book?.isBundledPublicEdition===true;
  const level=book?.accessLevel||'free';
  if(bundled || level==='free') return null;
- const p=await document('ebook',slug);
+ const p=preloaded?.ebookDocs?preloaded.ebookDocs.get(slug)||null:await document('ebook',slug);
  const isProSubscriber=isPlanActive(user?.plan,user?.planExpiresAt);
- const hasActiveEbookPass=await entitlement(user,'IT_EBOOK_PACK_99');
+ const hasActiveEbookPass=preloaded?.hasActiveEbookPass!==undefined?preloaded.hasActiveEbookPass:await entitlement(user,'IT_EBOOK_PACK_99');
  return {
   freePreviewChapters: Number.isInteger(p?.freePreviewChapters)?p.freePreviewChapters:2,
   freePreviewPages: Number.isInteger(book?.freePreviewPages)?book.freePreviewPages:2,

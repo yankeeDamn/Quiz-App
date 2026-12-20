@@ -35,10 +35,12 @@ function createRouter(identity=authenticateNextAuth){
  r.get('/monetization/events/:id/results',identity,wrap(async(req,res)=>{
   const e=await m.document('event',req.params.id);if(!e?.active||Date.now()<Date.parse(e.endsAt))throw m.fail('Results are not available yet',409);
   if(!await m.entitlement(req.user,'SINGLE_SOLUTION_29',req.params.id))throw m.fail('Unlock the event solutions to view this report',403);
-  const rows=(await db.query(`SELECT DISTINCT ON(a.user_id) a.user_id,a.id,a.result,a.snapshot FROM exam_attempts_v2 a JOIN monetization_registrations r ON r.user_id=a.user_id AND r.event_id=$1 WHERE a.test_id=$2 AND a.submitted_at IS NOT NULL AND a.started_at >= $3 AND a.started_at <= $4 ORDER BY a.user_id,a.started_at ASC`,[req.params.id,e.mockId,e.startsAt,e.endsAt])).rows;
+  const rows=(await db.query(`SELECT DISTINCT ON(a.user_id) a.user_id,a.id,a.result FROM exam_attempts_v2 a JOIN monetization_registrations r ON r.user_id=a.user_id AND r.event_id=$1 WHERE a.test_id=$2 AND a.submitted_at IS NOT NULL AND a.started_at >= $3 AND a.started_at <= $4 ORDER BY a.user_id,a.started_at ASC`,[req.params.id,e.mockId,e.startsAt,e.endsAt])).rows;
   const own=rows.find(a=>a.user_id===req.user.id);if(!own)throw m.fail('No completed event attempt',404);
+  const ownDetail=(await db.query('SELECT snapshot FROM exam_attempts_v2 WHERE id=$1 AND user_id=$2',[own.id,req.user.id])).rows[0];
   const score=Number(own.result?.percentage||0),better=rows.filter(a=>Number(a.result?.percentage||0)>score).length,below=rows.filter(a=>Number(a.result?.percentage||0)<score).length;
-  ok(res,{rank:better+1,participants:rows.length,percentile:rows.length?100*below/rows.length:0,method:'First completed attempt per registered participant; percentile is percentage scoring strictly below you.',solutions:own.snapshot.questions.map(q=>({id:q.id,question:q.question,answer:q.answer,explanation:q.explanation}))});
+  const questions=Array.isArray(ownDetail?.snapshot?.questions)?ownDetail.snapshot.questions:[];
+  ok(res,{rank:better+1,participants:rows.length,percentile:rows.length?100*below/rows.length:0,method:'First completed attempt per registered participant; percentile is percentage scoring strictly below you.',solutions:questions.map(q=>({id:q.id,question:q.question,answer:q.answer,explanation:q.explanation}))});
  }));
  r.get('/monetization/institutes/:id',publicLimit,wrap(async(req,res)=>{
   const d=await m.document('institute',req.params.id);if(!d?.active)throw m.fail('Institute not found',404);
@@ -67,7 +69,9 @@ function createRouter(identity=authenticateNextAuth){
  r.put('/admin/monetization/config/:kind/:id',wrap(async(req,res)=>ok(res,await m.save(req.params.kind,req.params.id,req.body))));
  r.post('/admin/monetization/institutes/:id/members',wrap(async(req,res)=>{
   if(!await m.document('institute',req.params.id))throw m.fail('Institute not found',404);
-  const u=(await db.query('SELECT id FROM users WHERE LOWER(email)=LOWER($1)',[req.body.email])).rows[0];if(!u)throw m.fail('Student must sign in first',404);
+  const email=m.text(req.body?.email,255).toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw m.fail('Valid email required');
+  const u=(await db.query('SELECT id FROM users WHERE LOWER(email)=$1',[email])).rows[0];if(!u)throw m.fail('Student must sign in first',404);
   await db.query('INSERT INTO monetization_members(institute_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[req.params.id,u.id]);ok(res,{added:true});
  }));
  return r;

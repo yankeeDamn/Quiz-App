@@ -118,10 +118,10 @@ function StudyContent({
   return (
     <div className="space-y-7">
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-accent-ink">
-          ExamPro • Learn with a plan
+        <p className="ep-eyebrow mb-2">
+          ExamPro · Structured preparation
         </p>
-        <h1 className="text-3xl font-bold sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           {plan?.title || "Study Plans"}
         </h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
@@ -136,21 +136,28 @@ function StudyContent({
         </p>
       )}
       {error && (
-        <div role="alert" className="rounded-xl border border-red-300 p-4">
-          <p>{error}</p>
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-300 bg-red-50/60 p-4 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+          <p className="flex-1">{error}</p>
           <Button
             variant="outline"
+            size="sm"
             onClick={() => {
               setError("");
               setVersion((v) => v + 1);
             }}
           >
             Retry
-          </Button>{" "}
-          <Link href="/auth/signin">Sign in</Link>
+          </Button>
+          <Link className="font-semibold underline underline-offset-4" href="/auth/signin">Sign in</Link>
         </div>
       )}
-      {loading && <p role="status">Loading study plans…</p>}
+      {loading && (
+        <div role="status" aria-label="Loading study plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="ep-skeleton h-44 rounded-2xl" />
+          <div className="ep-skeleton h-44 rounded-2xl" />
+          <div className="ep-skeleton h-44 rounded-2xl" />
+        </div>
+      )}
       {catalogue && <StudyCatalogueView catalogue={catalogue} />}
       {plan && (
         <>
