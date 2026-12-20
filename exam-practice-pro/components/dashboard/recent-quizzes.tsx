@@ -57,31 +57,31 @@ export function RecentQuizzes({ quizzes }: RecentQuizzesProps) {
                 })}
               </td>
               <td className="py-4 text-center">
-                <span className="font-mono text-lg font-bold">
+                <span className="font-mono text-lg font-bold tabular-nums">
                   {Math.round(quiz.percentage)}%
                 </span>
               </td>
               <td className="py-4 text-center">
                 {quiz.passed ? (
-                  <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                    <CheckCircle2 className="mr-1 h-3 w-3" />
+                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
                     Passed
                   </Badge>
                 ) : (
-                  <Badge className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
-                    <XCircle className="mr-1 h-3 w-3" />
-                    Failed
+                  <Badge className="bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
+                    <XCircle className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Needs review
                   </Badge>
                 )}
               </td>
-              <td className="py-4 text-center text-sm text-muted-foreground">
+              <td className="py-4 text-center text-sm tabular-nums text-muted-foreground">
                 {formatTime(quiz.timeTaken)}
               </td>
               <td className="py-4 text-right">
-                <div className="flex items-center justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex items-center justify-end gap-2 opacity-100 transition-opacity sm:opacity-75 sm:group-hover:opacity-100">
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href={`/quiz/${quiz.quizId}/setup`}>
-                      <RotateCcw className="h-4 w-4" />
+                    <Link href={`/quiz/${quiz.quizId}/setup`} aria-label={`Retake ${quiz.quizTitle}`}>
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </Button>
                 </div>

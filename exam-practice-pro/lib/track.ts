@@ -1,9 +1,9 @@
 import { track as vercelTrack } from '@vercel/analytics';
 import { createTracker } from './track-policy';
 export type { TrackEvent, TrackProps } from './track-policy';
-// No server events, development logging, identity fields or automatic click tracking.
+
 export const track = createTracker(
-  vercelTrack,
+  (event, props) => vercelTrack(event, props),
   () => typeof window !== 'undefined' && process.env.NODE_ENV === 'production',
 );
 

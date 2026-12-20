@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable react-hooks/set-state-in-effect -- restoring browser-only branding after mount */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import Link from 'next/link';
 import { Reveal } from '@/components/motion/reveal';
 import { BookOpen, Building2, ChevronRight, Clock3, LayoutDashboard, MessageCircle, Palette, RotateCcw, ShieldCheck } from 'lucide-react';
@@ -11,13 +11,14 @@ import { api } from '@/lib/api';
 import { useExamLanguage } from '@/components/exampro/exam-language';
 import { ShareTestButtons, validShareTestId } from '@/components/exampro/share-test-buttons';
 import { copyUrl } from '@/lib/mobile-share';
+import { prepareInstituteLogo, PREVIEW_STORAGE } from '@/lib/institute-logo';
 import { whatsappLink, WHATSAPP_NUMBER } from '@/lib/plans';
 
 type Portal = { name: string; tagline: string; color: string; batches: string; whatsapp: string; group: string; logo: string };
 type Role = 'student' | 'teacher' | 'institute';
 type CompetitiveTopic = {id:string;name:string;category:string;active:boolean;questionCount:number;practiceTestId:string|null};
 type TopicAccuracy = {topicId:string;attempted:number;correct:number;percent:number};
-const STORAGE = 'exampro:portal-preview:v1';
+const STORAGE = PREVIEW_STORAGE;
 const INITIAL: Portal = { name: '', tagline: 'Mock tests for every batch', color: '#1949C7', batches: 'Foundation, Advanced', whatsapp: '', group: '', logo: '' };
 const COLORS = ['#D9480F', '#1949C7', '#0F766E', '#AD2164', '#6D28D9', '#B45309', '#15803D', '#101A33'];
 const PRESETS = [
@@ -75,6 +76,8 @@ export default function ExamProStudioPage() {
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState('');
   const [logoError, setLogoError] = useState('');
+  const [logoReading, setLogoReading] = useState(false);
+  const logoGeneration = useRef(0);
   const [tests, setTests] = useState<MockSummary[]>([]);
   const [catalogStatus, setCatalogStatus] = useState('Loading live tests…');
   const [filter, setFilter] = useState('All');
@@ -89,7 +92,9 @@ export default function ExamProStudioPage() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const shared = params.has('institute') ? null : params.get('brand');
+      // Legacy portal links must not initialise or overwrite the editor's local branding.
+      if (params.has('institute')) return;
+      const shared = params.get('brand');
       const saved = shared ? shared.slice(0,800) : localStorage.getItem(STORAGE);
       if(saved) setPortal(restore(JSON.parse(saved)));
     } catch { /* Invalid shared previews or blocked storage fall back safely. */ }
@@ -103,10 +108,10 @@ export default function ExamProStudioPage() {
   useEffect(() => {
     let mounted = true;
     api<{topics:CompetitiveTopic[]}>('/api/v1/exampro/competitive-topics',{public:true})
-      .then(result=>{ if(mounted && result.success && result.data)setCompetitive(result.data.topics); })
+      .then(result=>{ if(mounted && result.success && Array.isArray(result.data?.topics))setCompetitive(result.data.topics); })
       .catch(()=>{ /* Older APIs do not have the metadata route. */ });
     api<{topics:TopicAccuracy[]}>('/api/v1/exampro/topic-accuracy',{optionalAuth:true})
-      .then(result=>{if(mounted&&result.success&&result.data){
+      .then(result=>{if(mounted&&result.success&&Array.isArray(result.data?.topics)){
         setAccuracy(Object.fromEntries(result.data.topics.map(topic=>[topic.topicId,topic])));
       }}).catch(()=>{ /* Guests do not have personal scored accuracy. */ });
     fetchCatalog().then(data => { if (mounted) { setTests(data); setCatalogStatus(''); } })
@@ -128,6 +133,7 @@ export default function ExamProStudioPage() {
     next.searchParams.set('institute', slug);
     const brand = params.get('brand');
     if (brand && brand.length <= 800) next.searchParams.set('brand', brand);
+    if (params.get('localPreview')==='1') next.searchParams.set('localPreview','1');
     window.location.replace(next.pathname + next.search);
   }, []);
 
@@ -163,27 +169,33 @@ export default function ExamProStudioPage() {
   // /exampro?institute=... links resolve to /exampro/portal and include only
   // explicitly public branding; a slug does not create a database tenant.
   const publicPortalPath = '/exampro?institute='+encodeURIComponent(portalSlug)+'&brand='+encodeURIComponent(publicBrand);
+  const localPortalPath='/exampro/portal?institute='+encodeURIComponent(portalSlug)+'&brand='+encodeURIComponent(publicBrand)+'&localPreview=1';
+  function persistPreview() {
+    try { localStorage.setItem(STORAGE,JSON.stringify(portal)); return true; }
+    catch { setNotice('Your browser blocked saving the logo. The inline preview remains available.'); return false; }
+  }
+  function clearLogo() { logoGeneration.current++; setLogoReading(false); setLogoError(''); change({logo:''}); }
   async function copyBrandedPortal(){
     const url = new URL(publicPortalPath,window.location.origin).href;
     setPortalShareLink(url);
     const copied = await copyUrl(url);
     setPortalCopied(copied);
     setNotice(copied
-      ? 'Public practice portal link copied. The recipient can open the live test catalogue.'
+      ? 'Demo link copied (text branding only). For a shared logo, save branding in your institute workspace.'
       : 'Copy is restricted by your browser. Long-press and copy the link below.');
   }
-  function logo(file?: File) {
+  async function logo(file?: File) {
     if (!file) return;
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { setLogoError('Use PNG, JPG or WebP.'); return; }
-    if (file.size > 500*1024) { setLogoError('Maximum logo size is 500 KB.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && logoPattern.test(reader.result) && reader.result.length < 750000) {
-        change({logo:reader.result}); setLogoError('');
-      } else setLogoError('Unable to read this image.');
-    };
-    reader.onerror = () => setLogoError('Unable to read this image.');
-    reader.readAsDataURL(file);
+    const generation=++logoGeneration.current;
+    setLogoReading(true);setLogoError('');
+    try {
+      const image=await prepareInstituteLogo(file);
+      if(generation===logoGeneration.current)change({logo:image});
+    } catch (error) {
+      if(generation===logoGeneration.current)setLogoError(error instanceof Error?error.message:'Unable to read this image.');
+    } finally {
+      if(generation===logoGeneration.current)setLogoReading(false);
+    }
   }
 
   return <>
@@ -344,33 +356,39 @@ export default function ExamProStudioPage() {
           <div className="mt-10 grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
             <form className="grid content-start gap-4" onSubmit={e=>e.preventDefault()}>
               <div><p className="text-sm font-semibold">Start from a sample</p><div className="mt-2 flex flex-wrap gap-2">{PRESETS.map(p=>
-                <button key={p.label} type="button" onClick={()=>{change({name:p.name,tagline:p.tagline,color:p.color,batches:p.batches,logo:''});setLogoError('');}} className="rounded-full border border-border px-4 py-2 text-sm font-semibold">{p.label}</button>)}</div></div>
+                <button key={p.label} type="button" onClick={()=>{clearLogo();change({name:p.name,tagline:p.tagline,color:p.color,batches:p.batches,logo:''});}} className="rounded-full border border-border px-4 py-2 text-sm font-semibold">{p.label}</button>)}</div></div>
               <label className="grid gap-1 text-sm font-semibold">Institute name<input maxLength={40} value={portal.name} onChange={e=>change({name:e.target.value})} placeholder="Your Institute" className="min-h-11 rounded-lg border border-border bg-card px-3 py-2" /></label>
               <label className="grid gap-1 text-sm font-semibold">Tagline<input maxLength={60} value={portal.tagline} onChange={e=>change({tagline:e.target.value})} className="min-h-11 rounded-lg border border-border bg-card px-3 py-2" /></label>
               <div><p className="text-sm font-semibold">Brand colour</p><div className="mt-3 flex flex-wrap gap-3">{COLORS.map(c=>
                 <button key={c} type="button" aria-label={'Choose '+c} aria-pressed={portal.color===c} onClick={()=>change({color:c})} style={{background:c}}
                   className={'h-10 w-10 rounded-full border-2 border-white '+(portal.color===c?'outline outline-2 outline-offset-2 outline-white':'')}/>)}</div></div>
               <label className="grid gap-2 text-sm font-semibold">Logo <span className="font-normal text-muted-foreground">PNG, JPG or WebP · maximum 500 KB</span>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{logo(e.target.files?.[0]);e.target.value='';}} className="w-full rounded-lg border border-border bg-card p-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-2 file:font-semibold file:text-foreground"/>
+                <input aria-label="Upload or replace preview logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{void logo(e.target.files?.[0]);e.target.value='';}} className="w-full rounded-lg border border-border bg-card p-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-2 file:font-semibold file:text-foreground"/>
               </label>
               {logoError && <p className="text-sm text-red-300" role="alert">{logoError}</p>}
-              {portal.logo && <button type="button" className="justify-self-start text-sm underline" onClick={()=>change({logo:''})}>Remove logo</button>}
+              {logoReading && <p role="status" className="text-sm">Preparing logo…</p>}
+              {portal.logo && <div className="flex items-center gap-3 rounded-xl border border-border p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={portal.logo} alt="Uploaded portal logo" className="h-20 w-20 shrink-0 rounded-lg bg-white object-contain"/>
+                <div className="min-w-0"><p className="text-sm font-semibold">Logo selected</p><p className="text-xs text-muted-foreground">Saved in this browser for preview.</p><button type="button" className="mt-2 text-sm underline" onClick={clearLogo}>Remove logo</button></div>
+              </div>}
               <label className="grid gap-1 text-sm font-semibold">Batches (comma separated)<input maxLength={160} value={portal.batches} onChange={e=>change({batches:e.target.value})} className="min-h-11 rounded-lg border border-border bg-card px-3 py-2"/></label>
               <label className="grid gap-1 text-sm font-semibold">Counsellor WhatsApp number<input type="tel" maxLength={25} value={portal.whatsapp} onChange={e=>change({whatsapp:e.target.value})} placeholder="Indian 10-digit number" className="min-h-11 rounded-lg border border-border bg-card px-3 py-2"/></label>
               <label className="grid gap-1 text-sm font-semibold">Discussion WhatsApp group link<input type="url" maxLength={250} value={portal.group} onChange={e=>change({group:e.target.value})} placeholder="https://chat.whatsapp.com/..." className="min-h-11 rounded-lg border border-border bg-card px-3 py-2"/></label>
               {portal.group && !group && <p className="text-sm text-amber-300">Enter a valid https://chat.whatsapp.com invite URL.</p>}
               <p className="text-sm text-muted-foreground" role="status">{notice || 'Changes stay in this browser and are not uploaded.'}</p>
-              <button type="button" onClick={()=>{setPortal(INITIAL);setLogoError('');}} className="inline-flex w-fit items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold"><RotateCcw size={16}/> Reset preview</button>
+              <button type="button" onClick={()=>{clearLogo();setPortal(INITIAL);}} className="inline-flex w-fit items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold"><RotateCcw size={16}/> Reset preview</button>
               <button type="button" onClick={()=>void copyBrandedPortal()} className="inline-flex w-fit items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold">{portalCopied?'Portal link copied':'Copy public portal link'}</button>
-               <Link href={publicPortalPath} className="inline-flex w-fit items-center gap-2 rounded-lg bg-card px-4 py-2 text-sm font-bold text-foreground">Open public portal</Link>
+               <Link href={localPortalPath} aria-disabled={logoReading} onClick={e=>{if(logoReading||!persistPreview())e.preventDefault();}} className="inline-flex w-fit items-center gap-2 rounded-lg bg-card px-4 py-2 text-sm font-bold text-foreground">Open public portal preview</Link>
+               <Link href="/institute" className="inline-flex w-fit items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold">Save a permanent branded institute portal</Link>
                <button type="button" onClick={()=>{const href=new URL(publicPortalPath,window.location.origin).href;window.location.assign('https://wa.me/?text='+encodeURIComponent('Practice mock tests with '+name+': '+href));}} className="inline-flex w-fit items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white">Share portal on WhatsApp</button>
                {portalShareLink && <label className="text-xs text-foreground">Share link (long-press to copy on mobile)<input readOnly value={portalShareLink} onFocus={event=>event.target.select()} className="mt-1 block w-full rounded-lg border border-border bg-card px-3 py-2 text-xs"/></label>}
-              <p className="text-xs text-muted-foreground">The shared page is a real public landing page with published mock links, not a private institute workspace. Logos, contact links, student records, and billing are never included.</p>
+              <p className="text-xs text-muted-foreground">Your uploaded logo appears in the local preview only. To share a logo across devices, open your approved institute workspace, choose Branding &amp; settings, upload and save the logo, then copy that public portal link. Demo links do not include logos or contact details.</p>
             </form>
             <div className="ep-preview-surface overflow-hidden rounded-3xl border border-border bg-card text-foreground shadow-xl lg:sticky lg:top-24 lg:self-start">
-              <div className="flex gap-1 border-b border-border bg-surface-2 px-4 py-3"><span className="h-2 w-2 rounded-full bg-background"/><span className="h-2 w-2 rounded-full bg-background"/><span className="h-2 w-2 rounded-full bg-background"/><Link href={publicPortalPath} className="ml-3 min-w-0 truncate font-mono text-xs text-muted-foreground underline" title="Open shareable ExamPro public portal">quiz-app-virid-zeta-41.vercel.app/exampro?institute={portalSlug}</Link></div>
+              <div className="flex gap-1 border-b border-border bg-surface-2 px-4 py-3"><span className="h-2 w-2 rounded-full bg-background"/><span className="h-2 w-2 rounded-full bg-background"/><span className="h-2 w-2 rounded-full bg-background"/><Link href={localPortalPath} onClick={e=>{if(logoReading||!persistPreview())e.preventDefault();}} aria-disabled={logoReading} className="ml-3 min-w-0 truncate font-mono text-xs text-muted-foreground underline" title="Open local ExamPro public portal preview">quiz-app-virid-zeta-41.vercel.app/exampro?institute={portalSlug}</Link></div>
               <div className="flex items-center gap-4 p-5" style={{background:portal.color,color:ink}}>
-                {portal.logo ? <img src={portal.logo} alt="Preview of institute logo" className="h-14 w-14 rounded-xl bg-card object-contain"/> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-card text-xl font-black" style={{color:portal.color}}>{initials}</span>}
+                {portal.logo ? <img src={portal.logo} alt="Preview of institute logo" className="h-16 w-16 shrink-0 rounded-xl bg-white object-contain"/> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-card text-xl font-black" style={{color:portal.color}}>{initials}</span>}
                 <div className="min-w-0"><h3 className="break-words text-xl font-extrabold">{name}</h3><p className="mt-1 text-sm">{portal.tagline}</p></div>
               </div>
               <div className="grid gap-5 p-5">

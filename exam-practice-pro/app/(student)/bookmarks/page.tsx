@@ -176,7 +176,7 @@ function BookmarksContent() {
                             onClick={() =>
                               handleRemoveBookmark(bm.questionId, bm.quizId)
                             }
-                            className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                            className="min-h-10 min-w-10 shrink-0 text-red-500 opacity-100 transition-opacity hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 sm:opacity-70 sm:group-hover:opacity-100"
                             aria-label="Remove bookmark"
                           >
                             <Trash2 className="h-4 w-4" />
