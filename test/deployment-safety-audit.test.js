@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { auditSources, formatReport } = require('../scripts/deployment-safety-audit');
+const { auditSources, formatReport, AUDITED_FILES } = require('../scripts/deployment-safety-audit');
 
 // A minimal source set that passes every critical invariant.
 function healthySources() {
@@ -24,7 +24,7 @@ function healthySources() {
       'services:',
       '  - type: web',
       '    name: quiz-app-regd',
-      '    buildCommand: npm ci --omit=dev && npm run db:migrate',
+      '    buildCommand: npm ci --omit=dev',
     ].join('\n'),
     'exam-practice-pro/lib/api.ts': "const configuredApi = '';",
   };
@@ -83,13 +83,19 @@ test('committed postgres credentials are critical', () => {
   assert.equal(byId(auditSources(files), 'hardcoded-connection-string')[0].severity, 'critical');
 });
 
-test('auto-migration and service-name mismatch are warnings, not criticals', () => {
+test('auto-migration is critical; service-name mismatch remains a warning', () => {
   const files = healthySources();
-  files['render.yaml'] = files['render.yaml'].replace('quiz-app-regd', 'exam-practice-pro-api');
+  files['render.yaml'] = files['render.yaml'].replace('quiz-app-regd', 'exam-practice-pro-api').replace('npm ci --omit=dev', 'npm ci --omit=dev && npm run db:migrate');
   const findings = auditSources(files);
-  assert.equal(byId(findings, 'render-auto-migrate')[0].severity, 'warning');
+  assert.equal(byId(findings, 'render-auto-migrate')[0].severity, 'critical');
   assert.equal(byId(findings, 'render-service-name')[0].severity, 'warning');
-  assert.equal(findings.filter(f => f.severity === 'critical').length, 0);
+  assert.equal(findings.filter(f => f.severity === 'critical').length, 1);
+});
+
+test('actual audit includes config source and blueprint has no automatic migration', () => {
+  assert.ok(AUDITED_FILES.includes('src/config/index.js'));
+  const blueprint = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../render.yaml'), 'utf8');
+  assert.equal(byId(auditSources({...healthySources(), 'render.yaml': blueprint}), 'render-auto-migrate').length, 0);
 });
 
 test('frontend production fallback is a warning', () => {

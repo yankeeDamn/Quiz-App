@@ -30,6 +30,7 @@ const AUDITED_FILES = Object.freeze([
   'render.yaml',
   'src/app.js',
   'src/db/migrate.js',
+  'src/config/index.js',
   'src/services/draft-testing-gate.js',
   '.gitignore',
   'exam-practice-pro/lib/api.ts',
@@ -123,8 +124,8 @@ function auditSources(files) {
     }
   }
 
-  // 6. render.yaml review items (warnings only; this file cannot prove how the
-  //    actual Render service was created).
+  // 6. Blueprint must not run automatic migrations; the live service settings
+  //    are still independently verified by the operator.
   const render = get('render.yaml');
   if (render === null) {
     findings.push(finding('warning', 'render-yaml-missing', 'render.yaml',
@@ -132,7 +133,7 @@ function auditSources(files) {
   } else {
     const build = /buildCommand:\s*(.+)/.exec(render);
     if (build && build[1].includes('db:migrate')) {
-      findings.push(finding('warning', 'render-auto-migrate', 'render.yaml',
+      findings.push(finding('critical', 'render-auto-migrate', 'render.yaml',
         'Render buildCommand runs npm run db:migrate on every deploy. Prefer an explicit migration step so schema/content changes are never accidental.'));
     }
     const name = /name:\s*(\S+)/.exec(render);
