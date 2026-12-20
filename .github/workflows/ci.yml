@@ -20,7 +20,7 @@ jobs:
       contents: read
     strategy:
       matrix:
-        node-version: [22]
+        node-version: [18, 20, 22]
 
     steps:
       - name: Checkout code
@@ -119,6 +119,21 @@ jobs:
         run: node scripts/institute-delivery.browser.cjs
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
+
+      - name: Test responsive Study Plan student and preview experience
+        run: node scripts/study-plan-experience.browser.cjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/exampro-ui-tools/node_modules/playwright
+          STUDY_UI_ARTIFACT_DIR: ${{ github.workspace }}/test-results/study-plan-ui
+
+      - name: Upload synthetic Study Plan screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: study-plan-ui
+          path: test-results/study-plan-ui
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload synthetic institute delivery screenshots
         if: always()
