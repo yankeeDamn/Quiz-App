@@ -807,10 +807,9 @@ function createService(db = database, books = require("./ebooks.service")) {
       return result;
     });
   }
-  async function publish(user, pid, input) {
+  async function publishInTransaction(c, user, pid, input) {
     const actor = admin(user);
     if (input?.acknowledged !== true) throw v.fail("Confirm syllabus, content, rights and preview review before publishing");
-    return tx(async c => {
       const p = await mutable(pid,c);
       if (p.revision !== input.revision) throw v.fail("Plan changed. Reload and preview before publishing.",409);
       await c.query("SELECT id FROM study_syllabuses WHERE id=$1 FOR UPDATE", [p.syllabus_id]);
@@ -822,7 +821,11 @@ function createService(db = database, books = require("./ebooks.service")) {
       const result = await update("study_plans",pid,{status:"published",published_at:new Date()},c);
       logger.info({actor,planId:pid},"Study plan published");
       return result;
-    });
+  }
+  async function publish(user, pid, input) {
+    admin(user);
+    if (input?.acknowledged !== true) throw v.fail("Confirm syllabus, content, rights and preview review before publishing");
+    return tx(c => publishInTransaction(c, user, pid, input));
   }
   async function archive(user, pid) {
     const actor = admin(user);
@@ -942,6 +945,7 @@ function createService(db = database, books = require("./ebooks.service")) {
     readiness,
     reviewPrerequisites,
     publish,
+    publishInTransaction,
     archive,
     clone,
     questionSearch,

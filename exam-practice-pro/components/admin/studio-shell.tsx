@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
-import { ArrowUpRight, BookOpen, CreditCard, FileQuestion, GraduationCap, LayoutDashboard, LoaderCircle, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CreditCard, FileQuestion, GraduationCap, LayoutDashboard, LoaderCircle, Menu, PanelLeftClose, PanelLeftOpen, RefreshCw, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { admin, type Call } from '@/lib/admin';
@@ -19,6 +19,7 @@ const items = [
   { href:'/admin/mocks', section:'tests', label:'Mock Tests & Exam Builder', icon:GraduationCap },
   { href:'/admin/study-plans', section:'study-plans', label:'Study Plans & Daily Tasks', icon:GraduationCap },
   { href:'/admin/ebooks', section:'ebooks', label:'Ebooks & Chapter Studio', icon:BookOpen },
+  { href:'/admin/content-sync', section:'content-sync', label:process.env.NEXT_PUBLIC_APP_ENV==='production'?'Incoming Releases & Audit History':'Content Sync & Publishing Center', icon:RefreshCw },
   { href:'/admin/monetization', section:'monetization', label:'Users, Subscriptions & Cashfree Orders', icon:CreditCard },
   { href:'/admin?section=plans', section:'plans', label:'User Plans & Manual Grants', icon:Users },
   { href:'/admin?section=payments', section:'payments', label:'Cashfree Payment Audit', icon:CreditCard },

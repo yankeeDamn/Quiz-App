@@ -82,7 +82,7 @@ function PdfViewer({ book }: { book: EbookTrack }) {
     {url?<>
       <iframe title={`${book.title} PDF`} src={url} className="h-[75dvh] w-full rounded-xl border" referrerPolicy="no-referrer"/>
       {preview&&<>
-        <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2}/>
+        <EbookUpgradeGate previewPages={book.freePreviewPages ?? 2} previewChapters={book.monetization?.freePreviewChapters} pdfOnly={book.pdfOnlyPro===true&&!book.chapterOnlyPro}/>
         <button className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 text-sm font-bold text-accent-ink shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft dark:border-border dark:bg-background dark:text-accent-ink" onClick={()=>setRefresh(n=>n+1)}><RefreshCw className="h-4 w-4"/> Already paid? Check access</button>
       </>}
       {book.allowFullPdfDownload&& !preview && <a className="inline-flex min-h-11 items-center rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-accent-ink shadow-sm hover:-translate-y-0.5 hover:border-border hover:bg-accent-soft dark:border-border dark:bg-background dark:text-accent-ink" href={book.pdfUrl?.startsWith('https://')?book.pdfUrl:`/api/ebooks/${book.slug}/download`}>Download PDF</a>}
@@ -226,6 +226,32 @@ export function EbookPrintView({
     </div>
   );
 }
+export async function uploadProtectedPdf(slug: string, revision: number, file: File): Promise<EbookTrack> {
+  const response = await fetch(
+    `/api/admin/ebooks/${encodeURIComponent(slug)}/upload-pdf`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/pdf",
+        "X-Ebook-Filename": file.name,
+        "X-Ebook-Revision": String(revision),
+      },
+      body: file,
+      cache: "no-store",
+      signal: AbortSignal.timeout(30000),
+    },
+  );
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      payload?.error?.message || "PDF upload failed.",
+    );
+  }
+  const saved = payload?.data?.ebook as EbookTrack | undefined;
+  if (!saved) throw new Error("PDF service returned an invalid response.");
+  return saved;
+}
+
 export function PdfSettings({
   book,
   onChange,
@@ -259,28 +285,7 @@ export function PdfSettings({
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(
-        `/api/admin/ebooks/${encodeURIComponent(book.slug)}/upload-pdf`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/pdf",
-            "X-Ebook-Filename": file.name,
-            "X-Ebook-Revision": String(book.revision),
-          },
-          body: file,
-          cache: "no-store",
-          signal: AbortSignal.timeout(30000),
-        },
-      );
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(
-          payload?.error?.message || "PDF upload failed.",
-        );
-      }
-      const saved = payload?.data?.ebook as EbookTrack | undefined;
-      if (!saved) throw new Error("PDF service returned an invalid response.");
+      const saved = await uploadProtectedPdf(book.slug, book.revision, file);
       onUploaded(saved);
       setMessage(
         `PDF stored privately. A separate ${saved.freePreviewPages ?? 2}-page preview was generated on the server.`,
@@ -353,7 +358,7 @@ export function PdfSettings({
         Enable compact cheat-sheet view
       </label>
 
-      {book.accessLevel === "free" && book.visibility === "public" && (
+      {!book.pdfEditionOnly && book.accessLevel === "free" && !book.pdfOnlyPro && book.visibility === "public" && (
         <label className="grid gap-2 text-sm font-semibold">
           Optional public hosted PDF URL
           <input
@@ -418,7 +423,7 @@ export function PdfSettings({
           <p className="mt-2 text-xs text-muted-foreground">
             Full storage key: {book.fullPdfStorageKey ? "protected backend asset" : "not persisted yet"} · Preview: {book.previewPdfStorageKey ? "generated" : "pending"}
           </p>
-          <button
+          {(!book.pdfEditionOnly || book.visibility === "admin_only") && <button
             type="button"
             className="mt-3 min-h-10 rounded-xl border border-border bg-card px-3 text-sm font-bold text-foreground shadow-sm hover:-translate-y-0.5 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-border dark:bg-background dark:text-foreground"
             onClick={() =>
@@ -431,7 +436,7 @@ export function PdfSettings({
             }
           >
             Detach on next save
-          </button>
+          </button>}
         </div>
       )}
 
