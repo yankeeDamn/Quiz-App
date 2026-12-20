@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { admin } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
@@ -67,10 +67,25 @@ export function StudyPlanManager() {
   const [reviewAck, setReviewAck] = useState(false);
   const [readinessError, setReadinessError] = useState("");
   const [dayFilter, setDayFilter] = useState("");
+  const [taskEdit, setTaskEdit] = useState<Row>({});
+  const [taskFocusRequest, setTaskFocusRequest] = useState(0);
+  const taskHeading = useRef<HTMLHeadingElement>(null);
+  const taskListHeading = useRef<HTMLHeadingElement>(null);
   const [taskSaved,setTaskSaved]=useState<{day:number;planId:string}|null>(null);
   const selectedId = asString(selected?.id);
   const selectedRevision = selected?.revision;
   const draftSelected = selected?.status === "draft";
+  useEffect(() => {
+    if (!taskFocusRequest || !taskHeading.current) return;
+    taskHeading.current.focus({ preventScroll: true });
+    // Center the heading rather than placing it behind the sticky mobile header.
+    taskHeading.current.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [taskFocusRequest]);
+  function openTask(task: Row, day: Row | undefined) {
+    if (!draftSelected || busy) return;
+    setTaskEdit({ ...task, objectives: day?.objectives || "" });
+    setTaskFocusRequest(n => n + 1);
+  }
   useEffect(() => {
     let cancelled = false;
     if (!selectedId || !draftSelected) return;
@@ -132,6 +147,7 @@ export function StudyPlanManager() {
       setDays(r.days as Row[]);
       setReload(x => x + 1);
       setEdit({});
+      setTaskEdit({});
       setAck(false);
     }
   }
@@ -305,7 +321,7 @@ export function StudyPlanManager() {
       access,
     ];
   }
-  const defaults: Row = {
+  const baseDefaults: Row = {
     status: "draft",
     access_policy: "pro",
     display_order: 0,
@@ -318,8 +334,8 @@ export function StudyPlanManager() {
     required: true,
     preview: false,
     day: 1,
-    ...edit,
   };
+  const defaults = { ...baseDefaults, ...edit };
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
@@ -331,6 +347,7 @@ export function StudyPlanManager() {
               onClick={() => {
                 setTab(t);
                 setEdit({});
+                setTaskEdit({});
                 setSelected(null);
                 setNotice("");
                 setError("");
@@ -432,6 +449,7 @@ export function StudyPlanManager() {
               variant="outline"
               onClick={() => {
                 setSelected(null);
+                setTaskEdit({});
                 setEdit({});
               }}
             >
@@ -534,7 +552,7 @@ export function StudyPlanManager() {
                       {readiness.checks.map(check => (
                         <li key={check.code} className="rounded-lg border p-3 text-sm">
                           <strong>{check.passed ? "Passed" : "Action required"} · {check.label}</strong>
-                          {!check.passed && <ul className="mt-2 list-disc space-y-1 pl-5">{check.issues.map((issue,i) => <li key={i}>{issue.day ? `Day ${issue.day} · ${issue.taskTitle}: ` : ""}{issue.message}{issue.taskId && <Button variant="outline" className="ml-2" onClick={() => { const t = tasks.find(t => t.id === issue.taskId); if (t) { setDayFilter(asString(t.day)); setEdit({...t,objectives:days.find(d=>d.day===t.day)?.objectives || ""}); } }}>Find task</Button>}</li>)}</ul>}
+                          {!check.passed && <ul className="mt-2 list-disc space-y-1 pl-5">{check.issues.map((issue,i) => <li key={i}>{issue.day ? `Day ${issue.day} · ${issue.taskTitle}: ` : ""}{issue.message}{issue.taskId && <Button variant="outline" className="ml-2" onClick={() => { const t = tasks.find(t => t.id === issue.taskId); if (t) { setDayFilter(asString(t.day)); openTask(t, days.find(d=>asString(d.day)===asString(t.day))); } }}>Find task</Button>}</li>)}</ul>}
                         </li>
                       ))}
                     </ul>
@@ -586,31 +604,34 @@ export function StudyPlanManager() {
           )}
           <div className="grid gap-5 xl:grid-cols-2">
             <div className="space-y-2">
-              <h3 className="font-bold">Ordered daily tasks</h3>
+              <h3 ref={taskListHeading} tabIndex={-1} className="font-bold">Ordered daily tasks</h3>
+              {draftSelected && <p className="text-sm text-muted-foreground">Select a task to jump to its editor.</p>}
               <label className="block text-sm">Filter by day
                 <select className={input} value={dayFilter} onChange={e=>setDayFilter(e.target.value)}>
                   <option value="">All days</option>
                   {days.map(d=><option key={asString(d.day)} value={asString(d.day)}>Day {asString(d.day)}</option>)}
                 </select>
               </label>
-              {days.filter(d=>!dayFilter||asString(d.day)===dayFilter).map(d=>{const dayTasks=tasks.filter(t=>t.day===d.day).sort((a,b)=>Number(a.display_order)-Number(b.display_order));return <details key={asString(d.day)} open className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Day {asString(d.day)} · {dayTasks.reduce((n,t)=>n+Number(t.minutes||0),0)} min · {dayTasks.length} tasks</summary><div className="mt-2 space-y-2">{dayTasks.map(t=><button type="button" className="block w-full rounded-lg border p-3 text-left text-sm" key={asString(t.id)} onClick={()=>setEdit({...t,objectives:d.objectives||""})}>Day {asString(t.day)} · {asString(t.display_order)} · {asString(t.title)}<span className="block text-xs text-muted-foreground">{asString(t.kind)} · {asString(t.minutes)} min · {t.required?"Required":"Optional"} · {t.preview?"Free preview":"Full plan"}</span></button>)}</div></details>;})}
+              {days.filter(d=>!dayFilter||asString(d.day)===dayFilter).map(d=>{const dayTasks=tasks.filter(t=>asString(t.day)===asString(d.day)).sort((a,b)=>Number(a.display_order)-Number(b.display_order));return <details key={asString(d.day)} open className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Day {asString(d.day)} · {dayTasks.reduce((n,t)=>n+Number(t.minutes||0),0)} min · {dayTasks.length} tasks</summary><div className="mt-2 space-y-2">{dayTasks.map(t=><button type="button" className={`block w-full rounded-lg border p-3 text-left text-sm ${taskEdit.id===t.id && draftSelected ? "border-primary bg-muted ring-2 ring-primary" : "hover:bg-muted"}`} key={asString(t.id)} disabled={!draftSelected || busy} aria-pressed={taskEdit.id===t.id && draftSelected} aria-controls={draftSelected ? "study-plan-task-editor" : undefined} onClick={()=>openTask(t,d)}>Day {asString(t.day)} · {asString(t.display_order)} · {asString(t.title)}<span className="block text-xs text-muted-foreground">{asString(t.kind)} · {asString(t.minutes)} min · {t.required?"Required":"Optional"} · {t.preview?"Free preview":"Full plan"}</span></button>)}</div></details>;})}
             </div>
             {selected.status === "draft" && (
-              <div>
-                <div className="mb-3 flex justify-between">
-                  <h3 className="font-bold">
-                    {edit.id ? "Edit task" : "Add task"}
+              <div id="study-plan-task-editor" className="min-w-0">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <h3 ref={taskHeading} tabIndex={-1} className="min-w-0 font-bold break-words">
+                    {taskEdit.id ? "Edit task" : "Add task"}
                   </h3>
-                  <Button variant="outline" onClick={() => setEdit({})}>
+                  <Button variant="outline" disabled={busy} onClick={() => setTaskEdit({})}>
                     New task
                   </Button>
                 </div>
-                {taskSaved&&taskSaved.planId===selectedId&&<NextStep message={`Task saved to Day ${taskSaved.day}. Add a checkpoint quiz or review the learner preview.`} onDismiss={()=>setTaskSaved(null)}><Button type="button" variant="outline" onClick={()=>{setEdit({kind:"quiz",day:taskSaved.day,objectives:days.find(d=>Number(d.day)===taskSaved.day)?.objectives||""});setTaskSaved(null);}}>Add Quiz Task</Button><Button asChild variant="outline"><Link href={`/admin/study-plans/preview/${selectedId}?day=${taskSaved.day}`} target="_blank" rel="noopener noreferrer">Preview as Student</Link></Button></NextStep>}
+                {!!taskEdit.id && <p className="mb-3 break-words text-sm font-medium">Day {asString(taskEdit.day)} · Task {asString(taskEdit.display_order)} · {asString(taskEdit.title)}</p>}
+                <Button type="button" variant="link" className="mb-3 px-0" onClick={()=>{taskListHeading.current?.focus({preventScroll:true});taskListHeading.current?.scrollIntoView({block:"center",behavior:"instant"});}}>Back to tasks</Button>
+                {taskSaved&&taskSaved.planId===selectedId&&<NextStep message={`Task saved to Day ${taskSaved.day}. Add a checkpoint quiz or review the learner preview.`} onDismiss={()=>setTaskSaved(null)}><Button type="button" variant="outline" onClick={()=>{setTaskEdit({kind:"quiz",day:taskSaved.day,objectives:days.find(d=>Number(d.day)===taskSaved.day)?.objectives||""});setTaskSaved(null);}}>Add Quiz Task</Button><Button asChild variant="outline"><Link href={`/admin/study-plans/preview/${selectedId}?day=${taskSaved.day}`} target="_blank" rel="noopener noreferrer">Preview as Student</Link></Button></NextStep>}
                 <Editor
                   taskContext={{syllabusId:asString(selected.syllabus_id),topics:data.topics,bankTopics:data.bankTopics,onCreated:topic=>setData(old=>old?{...old,topics:[...old.topics,topic]}:old)}}
-                  key={asString(edit.id) || `new-task-${asString(edit.kind)}-${asString(edit.day)}`}
+                  key={asString(taskEdit.id) || `new-task-${asString(taskEdit.kind)}-${asString(taskEdit.day)}`}
                   busy={busy}
-                  initial={{ ...defaults, kind: edit.kind || "reading" }}
+                  initial={{ ...baseDefaults, ...taskEdit, kind: taskEdit.kind || "reading" }}
                   fields={[
                     { key: "day", label: "Day number", kind: "number" },
                     {
@@ -665,14 +686,14 @@ export function StudyPlanManager() {
                   ]}
                   onSave={async (value) => {
                     const r = await call(
-                      `/plans/${selected.id}/tasks${edit.id ? "/" + edit.id : ""}`,
+                      `/plans/${selected.id}/tasks${taskEdit.id ? "/" + taskEdit.id : ""}`,
                       value,
-                      edit.id ? "PUT" : "POST",
+                      taskEdit.id ? "PUT" : "POST",
                     );
                     if (r) {
                       await openPlan(selected);
                       setTaskSaved({day:Number(value.day),planId:selectedId});
-                      setEdit({});
+                      setTaskEdit({});
                     }
                   }}
                 />
