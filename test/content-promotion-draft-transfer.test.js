@@ -24,3 +24,29 @@ test('fingerprint is independent of object key ordering but changes on content e
  assert.equal(transfer.digest({a:1,b:2}),transfer.digest({b:2,a:1}));
  assert.notEqual(transfer.digest({a:1,b:2}),transfer.digest({a:1,b:3}));
 });
+
+const fixtureMock=()=>({id:'synthetic-mock',name:'Synthetic mock',exam:'Training',level:'Practice',tier:'free',minutes:10,marks_per_correct:'1.00',negative_marks:'0.0000',pass_percent:70,active:false,sections:[{name:'Part one',parts:[{topic:'source-topic',from:3,to:5}]},{name:'Part two',parts:[{topic:'source-topic',from:5,to:6}]}]});
+const fixtureQuestions=()=>[3,4,5].map((position,i)=>({id:id(10+i),topic_id:'source-topic',position,question:'Synthetic question number '+i,options:['Alpha','Beta','Gamma','Delta'],answer:i,explanation:'Synthetic rationale',difficulty:'Easy',active:true,topic_active:true,review_status:'published',reviewed_at:'2026-01-01T00:00:00.000Z',reviewed_by:'owner@example.test',access_tier:'free',reserved:false}));
+test('linked mock fingerprint survives actual range remapping but rejects changed ordered content and scoring',()=>{
+ const source=fixtureMock(),questions=fixtureQuestions();
+ const destination={...source,active:true,sections:[{name:'Part one',parts:[{topic:'new-topic-a',from:0,to:2}]},{name:'Part two',parts:[{topic:'new-topic-b',from:0,to:1}]}]};
+ const rows=questions.map((q,i)=>({...q,topic_id:i<2?'new-topic-a':'new-topic-b',position:i<2?i:0}));
+ const expected=transfer.digest(transfer.canonicalMock(source,questions));
+ const fingerprint=(d=destination,qs=rows)=>transfer.digest(transfer.canonicalMock(d,qs,{target:true}));
+ assert.equal(fingerprint(),expected);
+ assert.equal(fingerprint(destination,[...rows].reverse()),expected);
+ for(const def of [{minutes:11},{marks_per_correct:'2'},{negative_marks:'0.25'},{pass_percent:80},{level:'Hard'},{tier:'premium'},{name:'Another mock'},{sections:[...destination.sections].reverse()}]){
+  assert.notEqual(fingerprint({...destination,...def}),expected);
+ }
+ for(const change of [{question:'Changed question text'},{options:['Beta','Alpha','Gamma','Delta']},{answer:2},{explanation:'Different rationale'},{difficulty:'Hard'},{id:id(99)},{reviewed_at:'2026-02-01T00:00:00Z'},{reviewed_by:'another@example.test'}]){
+  assert.notEqual(fingerprint(destination,[{...rows[0],...change},...rows.slice(1)]),expected);
+ }
+ assert.notEqual(fingerprint(destination,[{...rows[0],position:1},{...rows[1],position:0},rows[2]]),expected);
+ for(const change of [{active:false},{topic_active:false},{review_status:'draft'},{reviewed_at:null},{reviewed_by:null},{access_tier:'premium'},{reserved:true}]){
+  assert.throws(()=>fingerprint(destination,[{...rows[0],...change},...rows.slice(1)]),/reviewed, active and eligible/);
+ }
+ assert.throws(()=>fingerprint({...destination,active:false}),/not published/);
+ assert.throws(()=>fingerprint(destination,rows.slice(1)),/Missing or duplicate/);
+ assert.throws(()=>fingerprint(destination,[...rows,{...rows[0],id:id(99)}]),/Duplicate/);
+ assert.throws(()=>fingerprint(destination,[rows[0],{...rows[1],id:rows[0].id},rows[2]]),/Missing or duplicate/);
+});
