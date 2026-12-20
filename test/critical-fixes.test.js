@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { SignJWT } = require('jose');
+// jose v6 uses WebCrypto; Node 18 exposes it via node:crypto.webcrypto.
+if (!globalThis.crypto) globalThis.crypto = require('node:crypto').webcrypto;
 const config = require('../src/config');
 const db = require('../src/config/database');
 const { allowNextAuthGuest } = require('../src/middleware/nextauth');
@@ -28,6 +29,7 @@ test('resolveSslConfig enforces certificate verification in production and suppo
 });
 
 async function signToken(payload, secret) {
+  const { SignJWT } = await import('jose');
   return new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
