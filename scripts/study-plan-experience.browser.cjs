@@ -103,8 +103,13 @@ async function intercept(route) {
     await page.getByLabel("Mark task complete").waitFor();
     assert.equal(await page.getByLabel("Mark task complete").isChecked(),false);
     assert.equal(await page.getByRole("link",{name:/Read: Synthetic notes/}).getAttribute("href"),"/api/study-plans/"+slug+"/tasks/task-1/resource");
-    await page.getByLabel("Mark task complete").check();
+    // Completion is server-confirmed: controlled checkbox state updates after the API reload.
+    const saved = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/study-plans/"+slug+"/tasks/task-1/complete" && response.request().method() === "PUT");
+    await page.getByLabel("Mark task complete").click();
+    assert.ok((await saved).ok(), "Completion request must succeed");
     await page.getByText("50%",{exact:true}).waitFor();
+    await page.locator('input[type="checkbox"]:checked').and(page.getByLabel("Mark task complete")).waitFor();
+    assert.equal(await page.getByLabel("Mark task complete").isChecked(), true);
     await noOverflow(); await screenshot("day-mobile");
     await page.getByRole("link",{name:"Plan overview"}).click();
     await page.getByRole("link",{name:"Resume Learning"}).waitFor();
