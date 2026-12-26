@@ -24,6 +24,12 @@ const plan = {
   milestones: [{ day: 2, title: "Final revision", kind: "revision" }],
   days: [{ day: 1, objectives: "Understand cloud concepts", tasks: 1, previews: 1 }, { day: 2, objectives: "Review weak areas", tasks: 1, previews: 0 }]
 };
+const draftPlan = {...plan, status:"draft", revision:1, exam_id:"synthetic-exam", syllabus_id:"synthetic-syllabus"};
+const adminTasks = [1,2,3,4,5].map((n)=>({
+  id:"admin-task-"+n, day:n===5?2:1, display_order:n===5?1:n,
+  title:"Synthetic admin task "+n, description:"Synthetic guidance "+n,
+  kind:n===3?"mock":n===2?"revision":"reading", minutes:15+n, required:true, preview:true, question_ids:[]
+}));
 let enrolled = false, completed = false, mode = "free", mutations = [], previewReads = 0;
 const progress = () => enrolled ? {
   total: 2, completed: completed ? 1 : 0, pending: completed ? 1 : 2, percentage: completed ? 50 : 0,
@@ -51,6 +57,9 @@ async function intercept(route) {
   if (url.pathname === "/api/auth/backend-token") return reply({token:"synthetic-not-real"});
   if (url.pathname === "/api/v1/admin/me") return ok({via:"account",email:"study-owner@example.test"});
   const p = url.pathname;
+  if (p === "/api/v1/admin/study-plans" && method === "GET") return ok({plans:[draftPlan],exams:[{id:"synthetic-exam",name:"Synthetic exam"}],syllabuses:[{id:"synthetic-syllabus",exam_id:"synthetic-exam",version:"Fixture"}],topics:[],resources:[],ebooks:[],mocks:[],bankTopics:[]});
+  if (p === "/api/v1/admin/study-plans/plans/"+id && method === "GET") return ok({...draftPlan,tasks:adminTasks});
+  if (p === "/api/v1/admin/study-plans/plans/"+id+"/readiness" && method === "GET") return ok({ready:false,revision:1,checks:[{code:"fixture",label:"Fixture",passed:false,issues:[{code:"fixture",message:"Review synthetic task",day:2,taskId:"admin-task-5",taskTitle:"Synthetic admin task 5"}]}],review:{examStatus:"draft",syllabusVerified:false,draftTopics:0,archivedTopics:0}});
   if (p === "/api/v1/admin/study-plans/plans/"+id+"/preview" && method === "GET") {
     previewReads++; return ok({...plan,preview:true,progress:null});
   }
@@ -135,6 +144,43 @@ async function intercept(route) {
     assert.equal(await page.getByLabel("Mark task complete").count(),0);
     assert.equal(await page.getByRole("link",{name:"Download permitted PDF"}).count(),0);
     assert.ok(previewReads>=2);
+    // Admin task selection is local and must move the correct editor into view.
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin+"/admin/study-plans");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    const editor=page.locator("#study-plan-task-editor");
+    const heading=editor.getByRole("heading",{name:"Edit task",exact:true});
+    const selectTask=async(n)=>{
+      const card=page.getByRole("button",{name:new RegExp("Synthetic admin task "+n+"(?: |$)")});
+      await card.click();
+      await heading.waitFor();
+      assert.equal(await card.getAttribute("aria-pressed"),"true");
+      assert.equal(await editor.getByLabel("Title",{exact:true}).inputValue(),"Synthetic admin task "+n);
+      assert.equal(await editor.getByLabel("Day number",{exact:true}).inputValue(),n===5?"2":"1");
+      assert.equal(await editor.locator("label").filter({hasText:"Daily learning objectives"}).locator("textarea").inputValue(),n===5?"Review weak areas":"Understand cloud concepts");
+      await page.waitForFunction(()=>{
+        const h=document.querySelector("#study-plan-task-editor h3");
+        const header=document.querySelector(".ep-admin header");
+        if(!h||!header)return false;
+        const bounds=h.getBoundingClientRect();
+        return document.activeElement===h&&bounds.top>=header.getBoundingClientRect().bottom&&bounds.bottom<=innerHeight;
+      });
+      await noOverflow();
+    };
+    for(const n of [1,2,3,4,4]) {
+      await selectTask(n);
+      await editor.getByRole("button",{name:"Back to tasks"}).click();
+    }
+    await page.getByRole("button",{name:"Find task"}).click();
+    assert.equal(await editor.getByLabel("Title",{exact:true}).inputValue(),"Synthetic admin task 5");
+    assert.equal(await page.getByLabel("Filter by day").inputValue(),"2");
+    await page.waitForFunction(()=>document.activeElement===document.querySelector("#study-plan-task-editor h3"));
+    await editor.getByRole("button",{name:"New task"}).click();
+    assert.equal(await editor.getByLabel("Title",{exact:true}).inputValue(),"");
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByLabel("Filter by day").selectOption("");
+    await selectTask(2);
+    await screenshot("admin-task-editor-desktop");
     assert.deepEqual(mutations,["enroll","complete"]);
     console.log("PASS: government/certification catalogue, responsive roadmap, enrol/resume, progress mutation, Pro gate, read-only admin preview.");
   } finally { await browser?.close(); server?.kill("SIGTERM"); }
