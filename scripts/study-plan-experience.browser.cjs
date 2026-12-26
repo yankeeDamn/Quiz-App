@@ -157,7 +157,7 @@ async function intercept(route) {
       assert.equal(await card.getAttribute("aria-pressed"),"true");
       assert.equal(await editor.getByLabel("Title",{exact:true}).inputValue(),"Synthetic admin task "+n);
       assert.equal(await editor.getByLabel("Day number",{exact:true}).inputValue(),n===5?"2":"1");
-      assert.equal(await editor.getByLabel("Daily learning objectives",{exact:true}).inputValue(),n===5?"Review weak areas":"Understand cloud concepts");
+      assert.equal(await editor.locator("label").filter({hasText:"Daily learning objectives"}).locator("textarea").inputValue(),n===5?"Review weak areas":"Understand cloud concepts");
       await page.waitForFunction(()=>{
         const h=document.querySelector("#study-plan-task-editor h3");
         const header=document.querySelector(".ep-admin header");
