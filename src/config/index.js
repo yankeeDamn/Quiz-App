@@ -44,9 +44,15 @@ const config = {
 
   // ── CORS ─────────────────────────────────────────────
   cors: {
-    origins: process.env.CORS_ORIGINS
-      ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
-      : ['http://localhost:3000', 'http://localhost:3001', 'https://quiz-app-virid-zeta-41.vercel.app'],
+    // Keep explicitly configured origins, and always allow the canonical staging UI
+    // plus the current reviewed preview used for GH-300 staging validation.
+    origins: [...new Set([
+      ...(process.env.CORS_ORIGINS
+        ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+        : ['http://localhost:3000', 'http://localhost:3001', 'https://quiz-app-virid-zeta-41.vercel.app']),
+      'https://exampro-staging-ui.vercel.app',
+      'https://exampro-staging-3cbanepgu-yankeedamns-projects.vercel.app',
+    ])],
   },
 
   // ── Logging ──────────────────────────────────────────
