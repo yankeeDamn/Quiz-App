@@ -120,7 +120,7 @@ export const STARTER_EBOOKS: EbookSummary[] = [
     "title": "MD-102: Modern Endpoint Administrator Study Guide",
     "subtitle": "Plan enrollment, compliance, apps, security and update rollouts with a pilot-first workflow.",
     "category": "Endpoint Admin (MD-102)",
-    "level": "Certification Cram · Modern 2027",
+    "level": "Certification Cram",
     "visibility": "public",
     "accessLevel": "free",
     "freePreviewPages": 2,
@@ -351,7 +351,7 @@ export const STARTER_EBOOKS: EbookSummary[] = [
     "title": "GitHub Copilot: Ultimate Guide for GitHub Projects",
     "subtitle": "A modern GH-300 course covering responsible AI, Copilot agents, prompt files, MCP, security, governance, developer workflows and enterprise adoption.",
     "category": "GitHub Copilot (GH-300)",
-    "level": "Certification Cram",
+    "level": "Certification Cram · Modern 2027",
     "visibility": "public",
     "accessLevel": "free",
     "freePreviewPages": 2,
@@ -361,8 +361,8 @@ export const STARTER_EBOOKS: EbookSummary[] = [
     "isBundledPublicEdition": true,
     "examId": "ebook-exam-gh-300",
     "examMinutes": 20,
-    "updatedAt": "2026-10-31T00:00:00.000Z",
-    "chapterCount": 5,
-    "durationMinutes": 125
+    "updatedAt": "2027-01-02T00:00:00.000Z",
+    "chapterCount": 12,
+    "durationMinutes": 310
   }
 ];
