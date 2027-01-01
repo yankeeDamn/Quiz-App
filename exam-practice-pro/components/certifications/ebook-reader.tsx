@@ -31,6 +31,7 @@ import { EbookShare } from "./ebook-share";
 import { EbookStudio } from "./ebook-studio";
 import { AttachedPdf, EbookPrintView } from "./ebook-pdf";
 import { EbookAssessment } from "./ebook-assessment";
+import { Gh300BlueprintVisual } from "./gh300-blueprint-visual";
 import { EbookUpgradeGate } from "./ebook-upgrade-gate";
 function ConceptCheck({
   chapter,
@@ -554,6 +555,7 @@ function ReaderSession({
                 {chapter.summary}
               </p>
               <div className="mt-6">
+                {slug === "github-copilot-gh300" && chapter.id === "gh300-syllabus-overview-2027" && <Gh300BlueprintVisual />}
                 <LessonMarkdown content={chapter.contentMarkdown} />
                 {chapter.codeSnippet && (
                   <CodeExample key={chapter.id} {...chapter.codeSnippet} />
