@@ -3971,19 +3971,19 @@
       {
         "id": "github-copilot-gh300-ch1",
         "order": 0,
-        "title": "Responsible AI, validation & risk mitigation",
+        "title": "Use GitHub Copilot Responsibly",
         "durationMinutes": 25,
-        "summary": "Responsible use begins with knowing what an AI assistant can and cannot establish.",
-        "contentMarkdown": "## Core concepts\n\nResponsible use begins with knowing what an AI assistant can and cannot establish. Generated code can be plausible and still wrong, insecure or unsuitable for a project. Fairness, transparency and human accountability need operational practices: review outputs, explain limitations and evaluate effects on real users rather than treating a fluent answer as evidence of correctness.\n\n## Apply the workflow\n\nCreate a review checklist for a generated feature. Trace identity, data access and side effects; inspect the diff and run independent tests. Keep secrets out of prompts and distinguish trusted instructions from untrusted repository text or retrieved material. Record when a human approval is required before a tool acts outside a reversible development task.\n\n| Stage | Action | Evidence |\n| --- | --- | --- |\n| Scope | Give the assistant a goal, relevant files and constraints | The proposal can be compared with acceptance criteria |\n| Review | Inspect changes, run tests and check data/identity boundaries | A passing test is evidence for a stated behavior |\n| Govern | Confirm plan, policy and mode-specific controls | Current official documentation informs configuration |\n\n> Common pitfall: An AI-generated explanation is not proof that its code was executed, deployed or independently verified.\n\n## Practice exercise\n\nReproduce the example in an isolated environment. Change one input or configuration, predict the effect, then compare the observed behavior. Record one failure case and the evidence you would need before using this pattern in production. Code previews show the authored expected output; live model responses and platform reports can vary.\n\n> Exam tip / official domain mapping: Responsible use: 15–20%. Checked 31 October 2026; verify the linked official study guide before scheduling an exam. This chapter is supplementary practice and does not cover every objective in that domain.\n\nMicrosoft®, Intune®, and GitHub Copilot® are trademarks of their respective owners. This guide is original study material created by ExamPro and is not endorsed by Microsoft or GitHub.",
+        "summary": "Apply human accountability, fairness, privacy, secure defaults, and evidence-based validation to every Copilot suggestion.",
+        "contentMarkdown": "GH-300 questions reward judgment: treat Copilot as a capable drafting partner, never as an authority. Check generated APIs and packages, test boundary cases, review dependencies and licenses, and use least privilege for agent or CLI actions.\n\nModern workflow: define acceptance criteria first; use synthetic data; inspect diffs; run tests, linters, SAST, CodeQL and secret scanning; then obtain human review. Watch for hallucinations, automation bias, indirect prompt injection, biased assumptions, insecure legacy patterns and slopsquatting.",
         "codeSnippet": {
           "language": "typescript",
           "code": "const review = { tests: true, authorization: true, humanReview: true };\nconsole.log(Object.values(review).every(Boolean));",
           "expectedOutput": "true"
         },
         "keyTakeaways": [
-          "An AI-generated explanation is not proof that its code was executed, deployed or independently verified.",
-          "Validate the boundary conditions on representative inputs.",
-          "Keep versions, permissions and failure evidence explicit."
+          "Apply human accountability, fairness, privacy, secure defaults, and evidence-based validation to every Copilot suggestion.",
+          "Validate output with explicit acceptance criteria and deterministic checks.",
+          "Respect current plan, IDE, policy and security boundaries."
         ],
         "conceptChecks": [
           {
@@ -4017,19 +4017,19 @@
       {
         "id": "github-copilot-gh300-ch2",
         "order": 1,
-        "title": "Plans, organization policies & audit evidence",
+        "title": "Use GitHub Copilot Features",
         "durationMinutes": 25,
-        "summary": "Copilot capabilities vary by plan, tool and policy.",
-        "contentMarkdown": "## Core concepts\n\nCopilot capabilities vary by plan, tool and policy. Study the relationship between individual use, organization management and enterprise governance without memorizing stale prices or an assumed universal feature matrix. Administrative controls and audit events help govern deployment, but availability must be checked against current documentation and the actual organization configuration.\n\n## Apply the workflow\n\nFor a rollout, identify who owns subscriptions, feature enablement and data-handling decisions. Pilot the selected IDE and CLI workflows, then inspect policy enforcement and available audit evidence. Document how access is granted and removed. Compare actual behavior with policy intent rather than assuming a subscription name guarantees every setting is enabled.\n\n| Stage | Action | Evidence |\n| --- | --- | --- |\n| Scope | Give the assistant a goal, relevant files and constraints | The proposal can be compared with acceptance criteria |\n| Review | Inspect changes, run tests and check data/identity boundaries | A passing test is evidence for a stated behavior |\n| Govern | Confirm plan, policy and mode-specific controls | Current official documentation informs configuration |\n\n> Common pitfall: Plan names, prices and feature packaging change. Treat old screenshots and exam-prep summaries as secondary to the current official outline.\n\n## Practice exercise\n\nReproduce the example in an isolated environment. Change one input or configuration, predict the effect, then compare the observed behavior. Record one failure case and the evidence you would need before using this pattern in production. Code previews show the authored expected output; live model responses and platform reports can vary.\n\n> Exam tip / official domain mapping: Copilot features: 25–30%. Checked 31 October 2026; verify the linked official study guide before scheduling an exam. This chapter is supplementary practice and does not cover every objective in that domain.\n\nMicrosoft®, Intune®, and GitHub Copilot® are trademarks of their respective owners. This guide is original study material created by ExamPro and is not endorsed by Microsoft or GitHub.",
+        "summary": "Choose the right Copilot surface and configure it for the task, team and risk level.",
+        "contentMarkdown": "Use inline suggestions for local completion, Chat for explanation and focused changes, Edit or Agent workflows for multi-file tasks with approvals, and CLI for terminal-based work. Use repository instructions, path-specific instructions, prompt files, Spaces, PR summaries, Code Review and MCP only when their scope and permissions are understood.\n\nFeature availability changes by plan, IDE and release. Confirm current documentation and organization policy before standardizing a workflow.",
         "codeSnippet": {
           "language": "typescript",
           "code": "const rollout = { scope: \"pilot\", ownerAssigned: true, auditReviewed: true };\nconsole.log(rollout.scope);",
           "expectedOutput": "pilot"
         },
         "keyTakeaways": [
-          "Plan names, prices and feature packaging change. Treat old screenshots and exam-prep summaries as secondary to the current official outline.",
-          "Validate the boundary conditions on representative inputs.",
-          "Keep versions, permissions and failure evidence explicit."
+          "Choose the right Copilot surface and configure it for the task, team and risk level.",
+          "Validate output with explicit acceptance criteria and deterministic checks.",
+          "Respect current plan, IDE, policy and security boundaries."
         ],
         "conceptChecks": [
           {
@@ -4063,19 +4063,19 @@
       {
         "id": "github-copilot-gh300-ch3",
         "order": 2,
-        "title": "Context crafting, prompt files & tool-specific commands",
+        "title": "Understand GitHub Copilot Data & Architecture",
         "durationMinutes": 25,
-        "summary": "Copilot responses depend on the supplied context, selected surface and relevant workspace information.",
-        "contentMarkdown": "## Core concepts\n\nCopilot responses depend on the supplied context, selected surface and relevant workspace information. A prompt should state the desired behavior, constraints and acceptance examples. Context may include open files or explicit references, but the exact mechanism varies by tool and version. Slash commands and context references are conveniences, not portable authorization controls.\n\n## Apply the workflow\n\nBuild a prompt around a real handler, its request types and tests. Ask for a small diff that follows existing architecture. Keep a concise task summary when a conversation grows long. Check the available commands in the installed tool rather than assuming /tests, /fix, /explain or @workspace behaves identically everywhere.\n\n| Stage | Action | Evidence |\n| --- | --- | --- |\n| Scope | Give the assistant a goal, relevant files and constraints | The proposal can be compared with acceptance criteria |\n| Review | Inspect changes, run tests and check data/identity boundaries | A passing test is evidence for a stated behavior |\n| Govern | Confirm plan, policy and mode-specific controls | Current official documentation informs configuration |\n\n> Common pitfall: Adding more context can crowd out important constraints. Do not include credentials merely to make a prompt look complete.\n\n## Practice exercise\n\nReproduce the example in an isolated environment. Change one input or configuration, predict the effect, then compare the observed behavior. Record one failure case and the evidence you would need before using this pattern in production. Code previews show the authored expected output; live model responses and platform reports can vary.\n\n> Exam tip / official domain mapping: Data and architecture: 10–15%; prompt/context: 10–15%. Checked 31 October 2026; verify the linked official study guide before scheduling an exam. This chapter is supplementary practice and does not cover every objective in that domain.\n\nMicrosoft®, Intune®, and GitHub Copilot® are trademarks of their respective owners. This guide is original study material created by ExamPro and is not endorsed by Microsoft or GitHub.",
+        "summary": "Understand how context is assembled, filtered, transmitted and constrained before trusting an answer.",
+        "contentMarkdown": "Copilot builds a token-budgeted request from the active file, neighboring context, selections, chat history, instructions and tool schemas. The cloud service processes the request through GitHub-managed safety and policy layers; context windows, retention and telemetry differ by surface and plan.\n\nKeep secrets and regulated data out of prompts. Use content exclusions and public-code matching as defense-in-depth, not as a replacement for secret management, access control or secure architecture.",
         "codeSnippet": {
           "language": "typescript",
           "code": "const prompt = { goal: \"add scoped search\", constraints: [\"reuse auth\", \"test tenant isolation\"] };\nconsole.log(prompt.constraints.length);",
           "expectedOutput": "2"
         },
         "keyTakeaways": [
-          "Adding more context can crowd out important constraints. Do not include credentials merely to make a prompt look complete.",
-          "Validate the boundary conditions on representative inputs.",
-          "Keep versions, permissions and failure evidence explicit."
+          "Understand how context is assembled, filtered, transmitted and constrained before trusting an answer.",
+          "Validate output with explicit acceptance criteria and deterministic checks.",
+          "Respect current plan, IDE, policy and security boundaries."
         ],
         "conceptChecks": [
           {
@@ -4109,19 +4109,19 @@
       {
         "id": "github-copilot-gh300-ch4",
         "order": 3,
-        "title": "Developer workflows, tests, SQL & CLI assistance",
+        "title": "Apply Prompt Engineering & Context Crafting",
         "durationMinutes": 25,
-        "summary": "Copilot can help draft tests, explain legacy code and propose scripts, but its output still needs domain review.",
-        "contentMarkdown": "## Core concepts\n\nCopilot can help draft tests, explain legacy code and propose scripts, but its output still needs domain review. Good tests use independently chosen expectations and denial cases. SQL parameters prevent value interpolation but do not automatically scope a query to a tenant. CLI suggestions can have external effects and should be inspected before execution.\n\n## Apply the workflow\n\nRefactor behind a stable contract and separate mechanical moves from behavior changes. Ask for tests that demonstrate the original bug. For a generated command, identify its target, permissions and rollback path. Use read-only inspection or a dry run when possible. Validate a deployed endpoint after a backend change instead of relying only on a successful frontend build.\n\n| Stage | Action | Evidence |\n| --- | --- | --- |\n| Scope | Give the assistant a goal, relevant files and constraints | The proposal can be compared with acceptance criteria |\n| Review | Inspect changes, run tests and check data/identity boundaries | A passing test is evidence for a stated behavior |\n| Govern | Confirm plan, policy and mode-specific controls | Current official documentation informs configuration |\n\n> Common pitfall: A generated test can repeat the same algorithmic error as the implementation and still pass.\n\n## Practice exercise\n\nReproduce the example in an isolated environment. Change one input or configuration, predict the effect, then compare the observed behavior. Record one failure case and the evidence you would need before using this pattern in production. Code previews show the authored expected output; live model responses and platform reports can vary.\n\n> Exam tip / official domain mapping: Developer productivity: 10–15%. Checked 31 October 2026; verify the linked official study guide before scheduling an exam. This chapter is supplementary practice and does not cover every objective in that domain.\n\nMicrosoft®, Intune®, and GitHub Copilot® are trademarks of their respective owners. This guide is original study material created by ExamPro and is not endorsed by Microsoft or GitHub.",
+        "summary": "Write precise, testable prompts that give Copilot the smallest useful context and clear success criteria.",
+        "contentMarkdown": "State the goal, stack, exact files, constraints, edge cases and acceptance tests. Use zero-shot for routine tasks, one-shot for a style example, and few-shot for strict formats or unusual transformations. Use negative constraints such as “do not mutate inputs” and ask for a plan before multi-file changes.\n\nKeep prompts short and current. Start a new thread when requirements change, reference exact files or selections, and iterate in small verifiable steps.",
         "codeSnippet": {
           "language": "typescript",
           "code": "function scoped(owner: string, actor: string) { return owner === actor; }\nconsole.log(scoped(\"org-a\", \"org-b\"));",
           "expectedOutput": "false"
         },
         "keyTakeaways": [
-          "A generated test can repeat the same algorithmic error as the implementation and still pass.",
-          "Validate the boundary conditions on representative inputs.",
-          "Keep versions, permissions and failure evidence explicit."
+          "Write precise, testable prompts that give Copilot the smallest useful context and clear success criteria.",
+          "Validate output with explicit acceptance criteria and deterministic checks.",
+          "Respect current plan, IDE, policy and security boundaries."
         ],
         "conceptChecks": [
           {
@@ -4155,19 +4155,19 @@
       {
         "id": "github-copilot-gh300-ch5",
         "order": 4,
-        "title": "Privacy, exclusions, duplication filters & safeguards",
+        "title": "Improve Developer Productivity with GitHub Copilot",
         "durationMinutes": 25,
-        "summary": "Privacy controls must be understood for the exact Copilot surface in use.",
-        "contentMarkdown": "## Core concepts\n\nPrivacy controls must be understood for the exact Copilot surface in use. Organization or repository content-exclusion policies are configured through supported controls; do not assume a universal copilot.ignore file enforces privacy. Mode support and indirect context behavior can change, so verify the current support matrix. Duplication-related filters and legal terms are separate from proving that output is correct or licensed for every use.\n\n## Apply the workflow\n\nClassify sensitive source and keep secrets out of model context regardless of a filter setting. Test the chosen IDE, chat and CLI workflows against policy and current documentation. Review applicable product terms before making indemnity claims. Document audit, access-removal and incident-response responsibilities. Treat exclusions as one control in a broader data-protection design.\n\n| Stage | Action | Evidence |\n| --- | --- | --- |\n| Scope | Give the assistant a goal, relevant files and constraints | The proposal can be compared with acceptance criteria |\n| Review | Inspect changes, run tests and check data/identity boundaries | A passing test is evidence for a stated behavior |\n| Govern | Confirm plan, policy and mode-specific controls | Current official documentation informs configuration |\n\n> Common pitfall: A filter is not a blanket guarantee of originality, privacy or legal coverage. Never represent a generated snippet as legally cleared solely because a toggle was enabled.\n\n## Practice exercise\n\nReproduce the example in an isolated environment. Change one input or configuration, predict the effect, then compare the observed behavior. Record one failure case and the evidence you would need before using this pattern in production. Code previews show the authored expected output; live model responses and platform reports can vary.\n\n> Exam tip / official domain mapping: Privacy, exclusions and safeguards: 10–15%. Checked 31 October 2026; verify the linked official study guide before scheduling an exam. This chapter is supplementary practice and does not cover every objective in that domain.\n\nMicrosoft®, Intune®, and GitHub Copilot® are trademarks of their respective owners. This guide is original study material created by ExamPro and is not endorsed by Microsoft or GitHub.",
+        "summary": "Use Copilot to reduce toil across the SDLC while measuring quality, security and maintainability—not generated volume.",
+        "contentMarkdown": "Use Copilot for scaffolding, documentation, refactoring, test design, debugging, API examples and synthetic fixtures. For legacy modernization, characterize behavior first, change one seam at a time, inspect the diff and rerun tests. Test happy paths, boundaries, failures, security abuse cases and integration contracts.\n\nValidate performance claims with realistic benchmarks and pair AI assistance with deterministic tools such as CodeQL, Dependabot, linters and secret scanning.",
         "codeSnippet": {
           "language": "json",
           "code": "{\n  \"policySource\": \"organization settings\",\n  \"verifyModeSupport\": true,\n  \"secretsInPrompts\": false\n}",
           "expectedOutput": "Privacy checklist: verify current mode support; exclude secrets"
         },
         "keyTakeaways": [
-          "A filter is not a blanket guarantee of originality, privacy or legal coverage. Never represent a generated snippet as legally cleared solely because a toggle was enabled.",
-          "Validate the boundary conditions on representative inputs.",
-          "Keep versions, permissions and failure evidence explicit."
+          "Use Copilot to reduce toil across the SDLC while measuring quality, security and maintainability—not generated volume.",
+          "Validate output with explicit acceptance criteria and deterministic checks.",
+          "Respect current plan, IDE, policy and security boundaries."
         ],
         "conceptChecks": [
           {
