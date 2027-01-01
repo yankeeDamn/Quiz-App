@@ -118,7 +118,7 @@ function validateBook(raw, slug) {
     fail(draftOnly ? "Use 0–50 chapters for a private draft." : "Add 1–50 chapters before publishing.");
   if (
     !Array.isArray(raw.finalExamQuestions) ||
-    raw.finalExamQuestions.length > 100 ||
+    raw.finalExamQuestions.length > 120 ||
     (!draftOnly && !pdfEditionOnly && raw.finalExamQuestions.length < 1)
   )
     fail(draftOnly ? "Use 0–100 final exam questions for a private draft." : "Add 1–100 final exam questions before publishing.");
