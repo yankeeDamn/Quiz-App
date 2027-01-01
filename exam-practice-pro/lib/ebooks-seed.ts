@@ -294,7 +294,7 @@ export const STARTER_EBOOKS: EbookSummary[] = [
     "title": "MD-102: Modern Endpoint Administrator Study Guide",
     "subtitle": "Plan enrollment, compliance, apps, security and update rollouts with a pilot-first workflow.",
     "category": "Endpoint Admin (MD-102)",
-    "level": "Certification Cram · Modern 2027",
+    "level": "Certification Cram",
     "visibility": "public",
     "accessLevel": "free",
     "freePreviewPages": 2,
