@@ -27,7 +27,7 @@ async function seedEbooks(client) {
     const mergedChapters = (current.chapters || []).map((chapter) => {
       const fresh = chapterOverrides[chapter.id] || incomingById.get(chapter.id);
       return fresh
-        ? { ...chapter, title: fresh.title, summary: fresh.summary, contentMarkdown: fresh.contentMarkdown, keyTakeaways: fresh.keyTakeaways, codeSnippet: fresh.codeSnippet || chapter.codeSnippet }
+        ? { ...chapter, title: fresh.title, summary: fresh.summary, contentMarkdown: fresh.contentMarkdown, keyTakeaways: fresh.keyTakeaways, codeSnippet: fresh.codeSnippet !== undefined ? fresh.codeSnippet : chapter.codeSnippet }
         : chapter;
     });
     const merged = {
