@@ -30,7 +30,7 @@ async function seedEbooks(client) {
     };
     const incomingById = new Map((book.chapters || []).map((chapter) => [chapter.id, chapter]));
     const mergedChapters = (current.chapters || []).map((chapter) => {
-      const fresh = incomingById.get(chapter.id) || chapterOverrides[chapter.id];
+      const fresh = chapterOverrides[chapter.id] || incomingById.get(chapter.id);
       return fresh
         ? { ...chapter, title: fresh.title, summary: fresh.summary, contentMarkdown: fresh.contentMarkdown, keyTakeaways: fresh.keyTakeaways, codeSnippet: fresh.codeSnippet || chapter.codeSnippet }
         : chapter;
