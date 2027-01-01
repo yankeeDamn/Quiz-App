@@ -4,9 +4,9 @@
   "description": "Backend API for Exam Practice Pro: mock-test delivery, plan access and user data",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
+    "start": "node src/db/migrate.js && node src/server.js",
     "dev": "node --watch src/server.js",
-    "start:api": "node src/server.js",
+    "start:api": "node src/db/migrate.js && node src/server.js",
     "dev:api": "node --watch src/server.js",
     "dev:preview": "npm run dev --prefix exam-practice-pro",
     "start:preview": "npm run start --prefix exam-practice-pro",
