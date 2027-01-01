@@ -9,6 +9,7 @@ const owner = user=>!!user?.email && config.adminEmails.includes(user.email.toLo
 const PRODUCTS = Object.freeze({
  SSC_PACK_49:{title:'SSC CGL mock pass',amount:49,days:30},
  IT_EBOOK_PACK_99:{title:'IT ebook & assessment pass',amount:99,days:60},
+ GH300_SCENARIOS_99:{title:'Full GH-300 scenarios pack',amount:99,days:365},
  PRO_MONTHLY:{title:'Pro monthly',amount:199,days:30},
  PRO_ANNUAL:{title:'Pro annual',amount:999,days:365},
  SINGLE_SOLUTION_29:{title:'Live mock solutions & percentile',amount:29,days:3650},
