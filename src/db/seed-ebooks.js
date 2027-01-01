@@ -16,63 +16,12 @@ async function seedEbooks(client) {
     if (book.slug !== "github-copilot-gh300") continue;
     const current = existing.rows[0].document || {};
     const chapterOverrides = {
-      "gh300-syllabus-overview-2027": {
-        title: "GH-300 Exam Blueprint & Study Strategy",
-        summary: "A structured, current study map for GitHub Copilot Certification preparation.",
-        contentMarkdown: `# GitHub Copilot Certification Study Guide
-
-## Exam snapshot
-
-| Item | Study guidance |
-| --- | --- |
-| Passing score | 700 on Microsoft's scaled scoring system. Confirm the current exam details before booking. |
-| Syllabus structure | Six domains with the percentage ranges shown in this guide. |
-| Primary IDE lens | Visual Studio Code (VS Code), unless a scenario names another IDE. |
-| Responsible AI | A recurring theme across the exam—not only Domain 1. |
-
-> **Currency note:** Exam objectives, product names, plan features and weighting can change. Verify the current official GH-300 study guide before the exam.
-
-## Exam strategy
-
-GH-300 scenario questions emphasize practical Copilot usage, responsible AI and governance more than machine-learning theory. When two answers seem plausible, prefer the option that preserves:
-
-- Human accountability
-- Least privilege
-- Data protection
-- Explicit verification
-- Safe rollback
-
-Practice both the interface and the concepts. Use a disposable repository in VS Code to explore Chat, inline suggestions, context selection, agent workflows, extensions and repository instructions. Feature availability can vary by plan, organization policy, IDE and release.
-
-## Six-domain map
-
-| Domain | Guide weight | Core focus |
-| --- | ---: | --- |
-| 1. Use GitHub Copilot Responsibly | 15–20% | Human oversight, fairness, safety, IP and accountability |
-| 2. Use GitHub Copilot Features | 25–30% | Chat, suggestions, agents, Spaces, CLI and plans |
-| 3. Understand Copilot Data & Architecture | 10–15% | Context, model requests, filtering and IDE setup |
-| 4. Apply Prompt Engineering & Context Crafting | 10–15% | Specific prompts, useful context and examples |
-| 5. Improve Developer Productivity | 10–15% | SDLC tasks, tests, reviews and measurement |
-| 6. Configure Privacy, Content Exclusions & Safeguards | 10–15% | Exclusions, permissions, isolation and policy |
-
-## Recommended study method
-
-1. Read one domain and summarize it in your own words.
-2. Reproduce one workflow in a safe test repository.
-3. Explain why the correct answer is safer or more effective than each distractor.
-4. Check current official documentation for features that may have changed.
-5. Revisit missed questions and record the underlying rule, not just the answer letter.
-6. Finish with a timed mixed review across all six domains.
-
-## Final review checklist
-
-Before booking the exam, confirm that you can explain the difference between suggestions, Chat, Edit and Agent workflows; identify prompt-injection and hallucination risks; select appropriate context; protect secrets and excluded files; validate generated code; and apply organization-level governance.`,
-        keyTakeaways: [
-          "Use the current official GH-300 outline as the source of truth for changing details.",
-          "Scenario answers should prioritize accountability, least privilege, verification and safe rollback.",
-          "Study every domain and practice the workflows in a disposable repository."
-        ]
-      }
+      "gh300-domain-responsible-ai": { title: "Domain 1 — Use GitHub Copilot Responsibly (15–20%)", summary: "Practice human accountability, fairness, safety, privacy and evidence-based validation.", contentMarkdown: "## Domain objective\n\nUse Copilot responsibly while protecting users, code, data and the organization.\n\n## Exam focus\n\n- Hallucinations, bias and insecure legacy patterns\n- Automation bias and human accountability\n- Prompt injection and untrusted repository content\n- Privacy, accessibility, licensing and public-code matching\n- Independent testing, review and security scanning\n\n## Apply the workflow\n\n1. Define the requirement and acceptance criteria.\n2. Give Copilot only the relevant, non-sensitive context.\n3. Inspect the proposal and generated diff.\n4. Run tests, linters, SAST, CodeQL and secret scanning.\n5. Obtain human review before merge or deployment.\n\n## Common traps\n\nFluent output is not proof of correctness. Copilot must not receive secrets or regulated data, and tests generated only from a flawed implementation can reproduce the same bug.\n\n## Review checklist\n\nCan you identify the risk, choose the least-privilege response, validate the output independently and explain who remains accountable?", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] },
+      "gh300-domain-features": { title: "Domain 2 — Use GitHub Copilot Features (25–30%)", summary: "Select the right Copilot surface and understand how plans, policies and tools affect availability.", contentMarkdown: "## Domain objective\n\nUse inline suggestions, Chat, Edit, Agent, CLI and GitHub features appropriately across the development workflow.\n\n## Feature map\n\n| Surface | Best fit |\n| --- | --- |\n| Inline suggestions | Local completion while editing |\n| Chat | Explanation, planning and focused changes |\n| Edit | Controlled multi-file edits |\n| Agent | Multi-step work with tools, tests and approvals |\n| CLI | Terminal commands, scripts and repository tasks |\n| Spaces and prompt files | Shared context and reusable workflows |\n| PR summaries and Code Review | Faster, evidence-based review |\n\n## Apply the workflow\n\nChoose the smallest capable surface, provide exact context, review proposed actions and keep approvals for commands, network access and destructive changes. Confirm feature availability against the current plan, IDE and organization policy.\n\n## Common traps\n\nAgent mode is not unrestricted autonomy. Audit logs do not usually contain every prompt or completion, and local editor settings are not enterprise governance.", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] },
+      "gh300-domain-architecture": { title: "Domain 3 — Understand Copilot Data & Architecture (10–15%)", summary: "Understand context assembly, model requests, filtering, retention, telemetry and the limits of the context window.", contentMarkdown: "## Domain objective\n\nExplain how Copilot gathers context and why the same prompt can behave differently across surfaces, plans and IDEs.\n\n## Request lifecycle\n\n1. The client gathers the active file, selection, neighboring context and references.\n2. Prompt assembly adds instructions, chat history, tool schemas and the user request.\n3. GitHub-managed services apply transport, policy and safety controls.\n4. The model generates a response within its token and context limits.\n5. The client renders, filters or acts on the result.\n\n## Security boundaries\n\nUse HTTPS/TLS, least privilege, content exclusions and public-code matching as layers. Do not treat any AI filter as a replacement for secret management, access control or secure architecture.\n\n## Review checklist\n\nAsk what data was supplied, which surface processed it, what was retained, which context was omitted and how the result was independently verified.", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] },
+      "gh300-domain-prompting": { title: "Domain 4 — Prompt Engineering & Context Crafting (10–15%)", summary: "Write precise prompts with useful context, examples, constraints and measurable acceptance criteria.", contentMarkdown: "## Domain objective\n\nShape prompts so Copilot can produce a reviewable result without guessing about the goal or repository conventions.\n\n## High-signal prompt pattern\n\n1. State the goal and target stack.\n2. Reference exact files, selections or workspace context.\n3. Define behavior, edge cases and acceptance criteria.\n4. Add negative constraints such as “do not mutate inputs.”\n5. Ask for a plan before complex multi-file work.\n6. Request tests and verification steps.\n\n## Technique guide\n\n| Technique | Use it when |\n| --- | --- |\n| Zero-shot | The task is standard and well understood |\n| One-shot | One example establishes the desired style |\n| Few-shot | Multiple examples define a strict format or edge case |\n\n## Common traps\n\nDo not paste unrelated files, secrets or contradictory examples. Start a fresh thread when stale requirements may contaminate the answer.", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] },
+      "gh300-domain-productivity": { title: "Domain 5 — Improve Developer Productivity (10–15%)", summary: "Use Copilot across the SDLC while measuring quality, security and maintainability—not generated volume.", contentMarkdown: "## Domain objective\n\nAccelerate scaffolding, documentation, debugging, testing, refactoring and review without weakening engineering controls.\n\n## Safe productivity loop\n\n- Explain the existing behavior.\n- Add characterization or regression tests.\n- Make a small, behavior-preserving change.\n- Inspect the diff and run unit and integration tests.\n- Benchmark performance claims with realistic data.\n- Review security and operational side effects.\n\n## Quality signals\n\nPair cycle time and reduced toil with defect rates, review quality, test reliability, security findings and maintainability. Lines generated and acceptance rate are not sufficient evidence of productivity.\n\n## Common traps\n\nAvoid big-bang rewrites, happy-path-only tests and unverified optimization claims. Copilot can draft a solution; deterministic tools and human reviewers establish whether it is safe.", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] },
+      "gh300-domain-privacy": { title: "Domain 6 — Privacy, Content Exclusions & Safeguards (10–15%)", summary: "Configure and test content exclusions, public-code matching and defense-in-depth controls.", contentMarkdown: "## Domain objective\n\nProtect sensitive code and data through plan-aware policy configuration and layered safeguards.\n\n## Control map\n\n- Content exclusions: repository, organization and enterprise scopes\n- Public-code matching: block or allow according to policy\n- Repository instructions: standardize safe team behavior\n- Secret management: keep credentials outside source control\n- Secret Scanning and push protection: detect and stop accidental exposure\n\n## Troubleshooting order\n\n1. Confirm the plan supports the control.\n2. Check scope and exact path patterns.\n3. Allow propagation time or reload the IDE.\n4. Confirm the client and Copilot mode support the control.\n5. Test one excluded file and one allowed sibling file.\n\n## Common traps\n\n`.copilotignore` is not an official substitute for content exclusions. Local editor settings do not enforce organization policy, and exclusions are not an operating-system security boundary.", keyTakeaways: ["Use current official documentation for changing product and policy details.", "Validate the workflow with a safe positive and negative test.", "Keep human accountability and defense in depth explicit."] }
     };
     const incomingById = new Map((book.chapters || []).map((chapter) => [chapter.id, chapter]));
     const mergedChapters = (current.chapters || []).map((chapter) => {
