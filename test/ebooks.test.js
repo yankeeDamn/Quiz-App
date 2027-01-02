@@ -7,7 +7,7 @@ const service = require("../src/services/ebooks.service");
 const owner = { email: "ebook-owner@example.com" },
   reader = { email: "reader@example.com" };
 const copy = (value) => JSON.parse(JSON.stringify(value));
-test("ten ebook seeds retain the original three and have five chapters, two checks each and fifteen valid exam questions", () => {
+test("ten ebook seeds retain the original three, with five chapters, two checks each and a complete exam", () => {
   assert.deepEqual(
     seeds.slice(0, 3).map((b) => b.slug),
     ["python-mastery", "ai-with-copilot", "java-enterprise"],
@@ -17,12 +17,17 @@ test("ten ebook seeds retain the original three and have five chapters, two chec
   for (const book of seeds) {
     const valid = service.validateBook(book, book.slug);
     assert.equal(valid.chapters.length, 5);
-    assert.equal(valid.finalExamQuestions.length, 15);
+    // GH-300 is a certification course with a full question bank and no
+    // per-chapter code cards. The other books keep the starter shape.
+    const certification = book.slug === "github-copilot-gh300";
+    const questions = valid.finalExamQuestions;
+    assert.equal(questions.length, certification ? 120 : 15, book.slug);
+    assert.equal(new Set(questions.map((q) => q.question)).size, questions.length, book.slug);
     for (const chapter of valid.chapters) {
       assert.equal(chapter.conceptChecks.length, 2);
       assert.ok(chapter.contentMarkdown.length > 700);
-      assert.ok(chapter.codeSnippet.code.length > 20);
-      if (chapter.codeSnippet.language === "json")
+      if (!certification) assert.ok(chapter.codeSnippet.code.length > 20);
+      if (chapter.codeSnippet?.language === "json")
         assert.doesNotThrow(() => JSON.parse(chapter.codeSnippet.code));
     }
   }
