@@ -3,7 +3,7 @@ export type StudioNode = { id: string; type: string; x: number; y: number; setti
 export type StudioEdge = { from: string; to: string };
 export type Design = { version: 1; challengeId: string; nodes: StudioNode[]; edges: StudioEdge[] };
 export type Component = {
-  type: string; group: string; label: string; hint: string; ms: number; cost: number;
+  type: string; group: string; label: string; hint: string; plain: string; like: string; ms: number; cost: number;
   settings?: { key: string; label: string }[];
 };
 export type Challenge = {
@@ -15,6 +15,7 @@ export type Check = {
   critical: boolean; title: string; why: string; fix: string; passed: boolean;
 };
 export type Review = { checks: Check[]; score: number; blockers: number; verdict: 'empty' | 'blocked' | 'improve' | 'ready' };
+export type NextStep = { check: Check | null; missing: string[]; present: string[]; done: number; total: number };
 export type Hop = { id: string; label: string; event: string };
 export type Failure = { level: 'ok' | 'degraded' | 'outage'; message: string };
 
@@ -26,6 +27,7 @@ export const BY_TYPE: Record<string, Component>;
 export function challengeById(id: string): Challenge;
 export function emptyDesign(challengeId: string): Design;
 export function review(design: Design, challengeId?: string): Review;
+export function nextStep(design: Design): NextStep;
 export function trace(design: Design): Hop[];
 export function simulateFailure(design: Design, nodeId: string): Failure | null;
 export function estimate(design: Design): { latencyMs: number; costUnits: number };
