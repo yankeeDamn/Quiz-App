@@ -81,6 +81,25 @@ test('losing a supporting part is reported as degraded, not healthy', () => {
   assert.equal(studio.simulateFailure(full, 'docs').level, 'ok');
 });
 
+test('the beginner guide walks from an empty board to a finished design', () => {
+  const empty = studio.nextStep(studio.emptyDesign('store-support'));
+  assert.equal(empty.check.id, 'answerPath');
+  assert.deepEqual(empty.missing, ['client', 'llm']);
+  const joined = studio.nextStep(build(['client', 'llm'], [['client', 'llm']]));
+  assert.equal(joined.check.id, 'identity');
+  assert.deepEqual(joined.missing, ['auth']);
+  const done = studio.nextStep(studio.referenceDesign('store-support'));
+  assert.equal(done.check, null);
+  assert.equal(done.done, done.total);
+});
+
+test('every component has beginner wording that fits on its card', () => {
+  for (const c of studio.COMPONENTS) {
+    assert(c.plain && c.plain.length <= 22, c.type);
+    assert(c.like, c.type);
+  }
+});
+
 test('trace follows arrows from the client and terminates on cycles', () => {
   const design = build(['client', 'api', 'llm', 'docs'], [['client', 'api'], ['api', 'llm'], ['llm', 'api']]);
   assert.deepEqual(studio.trace(design).map((hop) => hop.id), ['client', 'api', 'llm']);

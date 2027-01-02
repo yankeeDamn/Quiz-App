@@ -197,6 +197,28 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important; }
 }
+
+/* Architecture Studio: one colour per kind of part, readable in both themes. */
+.ep-studio [data-group="Entry"] { --g: #60A5FA; }
+.ep-studio [data-group="Orchestration"] { --g: #A78BFA; }
+.ep-studio [data-group="Safety"] { --g: #FBBF24; }
+.ep-studio [data-group="Model"] { --g: #F472B6; }
+.ep-studio [data-group="Knowledge"] { --g: #34D399; }
+.ep-studio [data-group="Actions"] { --g: #FB923C; }
+.ep-studio [data-group="Data"] { --g: #22D3EE; }
+.ep-studio [data-group="Delivery"] { --g: #A3E635; }
+.ep-studio [data-group="Operations"] { --g: #A5B4FC; }
+.light .ep-studio [data-group="Entry"] { --g: #1D4ED8; }
+.light .ep-studio [data-group="Orchestration"] { --g: #6D28D9; }
+.light .ep-studio [data-group="Safety"] { --g: #B45309; }
+.light .ep-studio [data-group="Model"] { --g: #BE185D; }
+.light .ep-studio [data-group="Knowledge"] { --g: #047857; }
+.light .ep-studio [data-group="Actions"] { --g: #C2410C; }
+.light .ep-studio [data-group="Data"] { --g: #0E7490; }
+.light .ep-studio [data-group="Delivery"] { --g: #4D7C0F; }
+.light .ep-studio [data-group="Operations"] { --g: #4338CA; }
+@keyframes ep-flow { to { stroke-dashoffset: -28; } }
+.ep-studio .ep-flow { stroke-dasharray: 9 5; animation: ep-flow .7s linear infinite; }
 /* Keep supported Indic reading fonts and print output independent of UI theme. */
 html[data-exampro-lang="bn"] body { font-family:var(--font-bangla),var(--font-inter),sans-serif; }
 html[data-exampro-lang="hi"] body { font-family:var(--font-hindi),var(--font-inter),sans-serif; }

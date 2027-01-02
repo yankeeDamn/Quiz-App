@@ -1,11 +1,12 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Check,CircleAlert,Copy,Download,Minus,Plus,Trash2,Undo2,Upload} from 'lucide-react';
+import {Check,CircleAlert,Copy,Download,Lightbulb,Minus,Pause,Play,Plus,Trash2,Undo2,Upload} from 'lucide-react';
+import {GROUP_NAMES,PartIcon} from '@/components/system-design/studio-style';
 import {useClientReady} from '@/hooks/use-client-ready';
 import {StudioCanvas} from '@/components/system-design/studio-canvas';
 import {
  BY_TYPE,CHALLENGES,COMPONENTS,MAX_NODES,challengeById,clampPosition,emptyDesign,estimate,freeSlot,parseDesign,
- referenceDesign,review,simulateFailure,toMermaid,trace,type Design,
+ nextStep,referenceDesign,review,simulateFailure,toMermaid,trace,type Design,
 } from '@/lib/studio-engine';
 
 const LAST_KEY='exampro:arch-studio:v1:last';
@@ -18,6 +19,7 @@ const VERDICTS={
  ready:['Ready for a design review','text-success'],
 } as const;
 
+const AREA_TONES:Record<string,string>={Security:'bg-danger/15 text-danger',Reliability:'bg-info/15 text-info',Quality:'bg-success/15 text-success',Cost:'bg-warning/15 text-warning'};
 function readStorage(key:string){try{return localStorage.getItem(key)}catch{return null}}
 function loadDesign(id:string):Design{return parseDesign(readStorage(designKey(id)),id)??emptyDesign(id)}
 
@@ -33,8 +35,9 @@ function Studio(){
  const [hop,setHop]=useState(-1),[drill,setDrill]=useState<string|null>(null),[notice,setNotice]=useState('');
  const [zoom,setZoom]=useState<number|null>(null);
  const file=useRef<HTMLInputElement>(null);
+ const [playing,setPlaying]=useState(false);
  const challenge=challengeById(design.challengeId);
- const result=review(design),hops=trace(design),totals=estimate(design);
+ const result=review(design),hops=trace(design),totals=estimate(design),guide=nextStep(design);
  const node=design.nodes.find(n=>n.id===selected);
  const failure=drill?simulateFailure(design,drill):null;
  const label=(id:string)=>BY_TYPE[design.nodes.find(n=>n.id===id)?.type??'']?.label??id;
@@ -49,7 +52,14 @@ function Studio(){
  }});
  useEffect(()=>{const listen=(e:KeyboardEvent)=>shortcuts.current(e);window.addEventListener('keydown',listen);return()=>window.removeEventListener('keydown',listen)},[]);
 
- function resetViews(){setHop(-1);setDrill(null);setNotice('');setConnectFrom(null)}
+ // The story advances by itself and stops on the last step.
+ useEffect(()=>{
+  if(!playing)return;
+  const timer=window.setTimeout(()=>{if(hop>=hops.length-1)setPlaying(false);else setHop(hop+1)},2200);
+  return()=>window.clearTimeout(timer);
+ },[playing,hop,hops.length]);
+
+ function resetViews(){setPlaying(false);setHop(-1);setDrill(null);setNotice('');setConnectFrom(null)}
  function commit(next:Design){setHistory(h=>[...h.slice(-49),design]);setDesign(next);resetViews()}
  function undo(){const previous=history.at(-1);if(!previous)return;setHistory(h=>h.slice(0,-1));setDesign(previous);setSelected(null);resetViews()}
  function switchTo(id:string){setDesign(loadDesign(id));setHistory([]);setSelected(null);resetViews()}
@@ -84,12 +94,25 @@ function Studio(){
  async function copyMermaid(){try{await navigator.clipboard.writeText(toMermaid(design));setNotice('Mermaid diagram copied.')}catch{setNotice('Your browser blocked clipboard access.')}}
 
  const traced=hop>=0?hops.slice(0,hop+1).map(h=>h.id):[];
+ const step=hop>=0?hops[hop]:undefined,stepType=design.nodes.find(n=>n.id===step?.id)?.type;
+ const met=result.checks.filter(c=>c.passed),open=result.checks.length-met.length;
  const palette=COMPONENTS.filter(c=>challenge.palette.includes(c.type));
  const groups=[...new Set(palette.map(c=>c.group))];
  const [verdict,verdictTone]=VERDICTS[result.verdict];
- const checks=[...result.checks].sort((a,b)=>Number(a.passed)-Number(b.passed)||Number(b.critical)-Number(a.critical));
+ const todo=result.checks.filter(c=>!c.passed).sort((a,b)=>Number(b.critical)-Number(a.critical));
+ const goal=(c:(typeof result.checks)[number])=><li key={c.id} className="py-2">
+  <details>
+   <summary className="flex cursor-pointer list-none items-start gap-2 text-sm">
+    {c.passed?<Check role="img" aria-label="Passed" className="mt-0.5 h-4 w-4 shrink-0 text-success"/>:<CircleAlert role="img" aria-label="Not yet passed" className={'mt-0.5 h-4 w-4 shrink-0 '+(c.critical?'text-danger':'text-warning')}/>}
+    <span className="flex-1 font-semibold">{c.title}</span>
+    <span className={'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold '+AREA_TONES[c.area]}>{!c.passed&&c.critical?'Must fix · ':''}{c.area}</span>
+   </summary>
+   <div className="ml-6 mt-1 text-sm leading-6"><p className="text-muted-foreground">{c.why}</p>{!c.passed&&<p className="mt-1"><strong>How to fix:</strong> {c.fix}</p>}</div>
+  </details>
+ </li>;
 
- return <div className="mt-6">
+ return <div className="ep-studio mt-6">
+  <ol className="mb-4 grid gap-2 sm:grid-cols-3">{[['Entry','Add parts','Each colour is a different kind of job.'],['Orchestration','Connect them','Arrows show who calls whom.'],['Knowledge','Press Play','Watch a question travel, step by step.']].map(([group,title,text],i)=><li key={title} data-group={group} className="flex items-center gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--g)_45%,transparent)] bg-[color-mix(in_srgb,var(--g)_10%,var(--card))] p-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--g)] font-bold text-card">{i+1}</span><span><span className="block text-sm font-bold">{title}</span><span className="block text-xs text-muted-foreground">{text}</span></span></li>)}</ol>
   <section className="rounded-2xl border bg-card p-4 sm:p-5">
    <label className="text-xs font-bold uppercase tracking-wide text-muted-foreground" htmlFor="studio-challenge">Challenge</label>
    <div className="mt-1 flex flex-wrap items-center gap-3">
@@ -118,15 +141,40 @@ function Studio(){
   </div>
   <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{connectFrom?`Now choose where ${label(connectFrom)} sends data. Press Esc to cancel.`:notice}</p>
 
-  <div className="mt-1 grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-   <aside aria-label="Components" className="flex gap-4 overflow-x-auto rounded-2xl border bg-card p-3 lg:block lg:max-h-[75vh] lg:overflow-y-auto">
-    {groups.map(g=><div key={g} className="shrink-0 lg:mb-3">
-     <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{g}</p>
-     <div className="flex gap-1.5 lg:flex-col">{palette.filter(c=>c.group===g).map(c=><button key={c.type} type="button" title={c.hint} draggable onDragStart={e=>e.dataTransfer.setData('application/x-studio-component',c.type)} onClick={()=>add(c.type)} className="flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-left text-sm hover:border-primary hover:bg-muted lg:whitespace-normal"><Plus className="h-3.5 w-3.5 shrink-0"/>{c.label}</button>)}</div>
+  <div className="mt-1 grid gap-3 lg:grid-cols-2">
+   <section aria-label="Guide" className="rounded-2xl border-2 border-primary/60 bg-primary/10 p-4">
+    <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-base font-bold"><Lightbulb className="h-5 w-5 text-accent-ink"/>{guide.check?'Your next step':'All goals met'}</h2><span className="text-xs font-semibold text-muted-foreground">{guide.done} of {guide.total} goals</span></div>
+    {guide.check?<>
+     <p className="mt-2 text-sm font-semibold">{guide.check.title}</p>
+     <p className="mt-1 text-sm text-muted-foreground">{guide.check.why}</p>
+     {!guide.missing.length&&<p className="mt-1 text-sm">{guide.check.fix}</p>}
+     <div className="mt-3 flex flex-wrap gap-2">
+      {guide.missing.map(type=><button key={type} type="button" data-group={BY_TYPE[type].group} onClick={()=>add(type)} className={button+' border-[var(--g)]'}><PartIcon type={type} className="h-6 w-6"/>Add {BY_TYPE[type].label}</button>)}
+      {!guide.missing.length&&guide.present.slice(0,3).map(id=><button key={id} type="button" className={button} onClick={()=>setSelected(id)}>Select {label(id)}</button>)}
+     </div>
+    </>:<p className="mt-2 text-sm">Well done. Press Play to watch your system answer a question, or try another challenge.</p>}
+   </section>
+
+   <section aria-label="Request story" className="rounded-2xl border bg-card p-4">
+    <h2 className="text-base font-bold">Watch a question travel</h2>
+    <div className="mt-2 flex flex-wrap gap-2">
+     <button type="button" className={button+' border-primary bg-primary text-primary-foreground hover:bg-primary-hover'} disabled={hops.length<2} onClick={()=>{if(playing){setPlaying(false);return}if(hop<0||hop>=hops.length-1)setHop(0);setPlaying(true)}}>{playing?<><Pause className="h-4 w-4"/>Pause</>:<><Play className="h-4 w-4"/>Play</>}</button>
+     <button type="button" className={button} disabled={hops.length<2} onClick={()=>{setPlaying(false);setHop(h=>h>=hops.length-1?0:h+1)}}>Next step</button>
+     {hop>=0&&<button type="button" className={button} onClick={()=>{setPlaying(false);setHop(-1)}}>Stop</button>}
+    </div>
+    <div aria-live="polite" className="mt-3 min-h-12 text-sm leading-6">{step&&stepType?<div data-group={BY_TYPE[stepType].group} className="flex items-start gap-3"><PartIcon type={stepType}/><p><strong>Step {hop+1} of {hops.length} · {step.label}</strong><br/>{step.event}</p></div>:<p className="text-muted-foreground">{hops.length<2?'Connect the User to another part first.':`Press Play. The question visits ${hops.length} parts.`}</p>}</div>
+   </section>
+  </div>
+
+  <div className="mt-4 grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+   <aside aria-label="Components" className="flex gap-4 overflow-x-auto rounded-2xl border bg-card p-3 [scrollbar-width:thin] lg:block lg:max-h-[75vh] lg:overflow-y-auto">
+    {groups.map(g=><div key={g} data-group={g} className="shrink-0 lg:mb-4">
+     <p className="mb-1.5 flex items-center gap-2 text-xs font-bold"><span className="h-2.5 w-2.5 rounded-full bg-[var(--g)]"/>{GROUP_NAMES[g]}</p>
+     <div className="flex gap-1.5 lg:flex-col">{palette.filter(c=>c.group===g).map(c=><button key={c.type} type="button" aria-label={c.label} title={c.hint} draggable onDragStart={e=>e.dataTransfer.setData('application/x-studio-component',c.type)} onClick={()=>add(c.type)} className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left hover:border-[var(--g)] hover:bg-[color-mix(in_srgb,var(--g)_12%,transparent)]"><PartIcon type={c.type}/><span className="whitespace-nowrap lg:whitespace-normal"><span className="block text-sm font-semibold leading-4">{c.label}</span><span className="block text-xs text-muted-foreground">{c.plain}</span></span></button>)}</div>
     </div>)}
    </aside>
    <div className="min-w-0">
-    <StudioCanvas design={design} selected={selected} connectFrom={connectFrom} traced={traced} failed={drill} zoom={zoom}
+    <StudioCanvas design={design} selected={selected} connectFrom={connectFrom} traced={traced} current={step?.id??null} failed={drill} zoom={zoom}
      onSelect={setSelected} onStartConnect={setConnectFrom} onConnect={connect} onMove={move} onRemove={remove} onDropType={(type,x,y)=>{if(challenge.palette.includes(type))add(type,{x,y})}}/>
     <p className="mt-2 text-xs text-muted-foreground">An arrow means “calls or sends data to”. Replies travel back along the same arrow, so don’t draw them.</p>
    </div>
@@ -136,7 +184,8 @@ function Studio(){
    <div className="space-y-4">
     <section aria-label="Selected component" className="rounded-2xl border bg-card p-4">
      {node?<>
-      <div className="flex items-start justify-between gap-2"><div><h2 className="text-lg font-bold">{BY_TYPE[node.type].label}</h2><p className="text-sm text-muted-foreground">{BY_TYPE[node.type].hint}</p></div><button type="button" className={button} onClick={()=>remove(node.id)}><Trash2 className="h-4 w-4"/>Remove</button></div>
+      <div data-group={BY_TYPE[node.type].group} className="flex items-start justify-between gap-2"><div className="flex items-start gap-3"><PartIcon type={node.type} className="h-10 w-10"/><div><h2 className="text-lg font-bold">{BY_TYPE[node.type].label}</h2><p className="text-sm text-muted-foreground">{BY_TYPE[node.type].hint}</p></div></div><button type="button" className={button} onClick={()=>remove(node.id)}><Trash2 className="h-4 w-4"/>Remove</button></div>
+      <p data-group={BY_TYPE[node.type].group} className="mt-3 rounded-xl bg-[color-mix(in_srgb,var(--g)_12%,transparent)] p-3 text-sm"><strong>In everyday life:</strong> like {BY_TYPE[node.type].like}.</p>
       {BY_TYPE[node.type].settings&&<fieldset className="mt-3 space-y-2"><legend className="text-xs font-bold uppercase text-muted-foreground">Design decisions</legend>{BY_TYPE[node.type].settings!.map(s=><label key={s.key} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={node.settings[s.key]===true} onChange={e=>toggle(node.id,s.key,e.target.checked)}/>{s.label}</label>)}</fieldset>}
       <label className="mt-3 block text-sm font-semibold">Sends data to
        <select className="mt-1 min-h-10 w-full rounded-lg border bg-background px-2 font-normal" value="" onChange={e=>{if(e.target.value){connect(node.id,e.target.value);setSelected(node.id)}}}>
@@ -150,16 +199,11 @@ function Studio(){
      {failure&&<p role="status" className={'mt-3 rounded-lg border p-3 text-sm font-semibold '+(failure.level==='ok'?'text-success':failure.level==='degraded'?'text-warning':'text-danger')}>{failure.message}</p>}
     </section>
 
-    <section aria-label="Request trace" className="rounded-2xl border bg-card p-4">
-     <h2 className="text-lg font-bold">Trace a request</h2>
-     <div className="mt-2 flex flex-wrap gap-2">
-      <button type="button" className={button} disabled={hops.length<2} onClick={()=>setHop(h=>h>=hops.length-1?0:h+1)}>{hop<0?'Start':hop>=hops.length-1?'Restart':'Next step'}</button>
-      {hop>=0&&<button type="button" className={button} onClick={()=>setHop(-1)}>Stop</button>}
-     </div>
-     <p aria-live="polite" className="mt-2 text-sm leading-6">{hop>=0&&hops[hop]?<><strong>Step {hop+1} of {hops.length} · {hops[hop].label}.</strong> {hops[hop].event}</>:hops.length<2?'Connect the User to another component to trace a request.':`${hops.length} components receive this request. Any others are never called.`}</p>
+    <section aria-label="Speed and cost" className="rounded-2xl border bg-card p-4">
+     <h2 className="text-lg font-bold">Speed and cost</h2>
      <dl className="mt-3 grid grid-cols-2 gap-2">
-      <div className="rounded-lg bg-muted/50 p-3"><dt className="text-xs text-muted-foreground">Latency, every reached part in turn</dt><dd className="text-lg font-bold">~{totals.latencyMs.toLocaleString('en-IN')} ms</dd></div>
-      <div className="rounded-lg bg-muted/50 p-3"><dt className="text-xs text-muted-foreground">Relative running cost</dt><dd className="text-lg font-bold">{totals.costUnits} units</dd></div>
+      <div className="rounded-xl bg-info/10 p-3"><dt className="text-xs text-muted-foreground">Time, if every part runs in turn</dt><dd className="text-xl font-bold text-info">~{(totals.latencyMs/1000).toFixed(1)} s</dd></div>
+      <div className="rounded-xl bg-warning/10 p-3"><dt className="text-xs text-muted-foreground">Relative running cost</dt><dd className="text-xl font-bold text-warning">{totals.costUnits} units</dd></div>
      </dl>
      <p className="mt-2 text-xs text-muted-foreground">Rough teaching estimates for comparing designs, not vendor pricing or benchmarks.</p>
     </section>
@@ -167,17 +211,9 @@ function Studio(){
 
    <section aria-label="Architecture review" className="rounded-2xl border bg-card p-4">
     <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-lg font-bold">Architecture review</h2><p className={'text-sm font-semibold '+verdictTone}>{verdict}{result.verdict==='blocked'?` · ${result.blockers} critical`:''}</p></div><p className="text-3xl font-bold ep-tabular">{result.score}<span className="text-base text-muted-foreground">/100</span></p></div>
-    <div role="progressbar" aria-label="Review score" aria-valuenow={result.score} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{width:result.score+'%'}}/></div>
-    <ul className="mt-3 divide-y">{checks.map(c=><li key={c.id} className="py-2">
-     <details>
-      <summary className="flex cursor-pointer list-none items-start gap-2 text-sm">
-       {c.passed?<Check role="img" aria-label="Passed" className="mt-0.5 h-4 w-4 shrink-0 text-success"/>:<CircleAlert role="img" aria-label="Not yet passed" className={'mt-0.5 h-4 w-4 shrink-0 '+(c.critical?'text-danger':'text-warning')}/>}
-       <span className="flex-1 font-semibold">{c.title}</span>
-       <span className="shrink-0 text-xs text-muted-foreground">{!c.passed&&c.critical?'Critical · ':''}{c.area}</span>
-      </summary>
-      <div className="ml-6 mt-1 text-sm leading-6"><p className="text-muted-foreground">{c.why}</p>{!c.passed&&<p className="mt-1"><strong>How to fix:</strong> {c.fix}</p>}</div>
-     </details>
-    </li>)}</ul>
+    <div role="progressbar" aria-label="Review score" aria-valuenow={result.score} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className={'h-full transition-all duration-500 '+(result.verdict==='ready'?'bg-success':result.verdict==='blocked'?'bg-danger':'bg-warning')} style={{width:result.score+'%'}}/></div>
+    {open>0&&<><h3 className="mt-4 text-sm font-bold">To do ({open})</h3><ul className="divide-y">{todo.map(goal)}</ul></>}
+    {met.length>0&&<details className="mt-3"><summary className="cursor-pointer text-sm font-bold text-success">✓ Goals met ({met.length})</summary><ul className="divide-y">{met.map(goal)}</ul></details>}
     <p className="mt-2 text-xs text-muted-foreground">The review checks how parts are connected and configured. It is a learning aid, not a security audit.</p>
    </section>
   </div>
